@@ -64,6 +64,10 @@ class McpSettings(BaseSettings):
     # Сервис классификатора обращений (Class OG), например http://172.16.104.68:8020; пусто — тулы classifier_* не регистрируются.
     MCP_CLASSIFIER_URL: str | None = None
     MCP_CLASSIFIER_TIMEOUT_SECONDS: float = 15.0
+    # Публичные дашборды Yandex DataLens, например https://datalens.yandex; пусто — тул get_datalens_dashboard
+    # не регистрируется. Серверу нужен выход в интернет к этому адресу.
+    MCP_DATALENS_URL: str | None = None
+    MCP_DATALENS_TIMEOUT_SECONDS: float = 30.0
 
     @field_validator("MCP_UTC_OFFSET")
     @classmethod

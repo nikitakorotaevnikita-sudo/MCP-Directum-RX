@@ -50,7 +50,8 @@
   пересекаются).
 - Сотрудники и дисциплина: search_employees; list_employee_action_items (поручения сотрудника: days_overdue, author,
   url); get_department_discipline (весь отдел одним вызовом); get_discipline_analytics (организация или один
-  сотрудник, только цифры); get_executive_summary (дашборд руководителя).
+  сотрудник, только цифры); get_executive_summary (дашборд руководителя); get_datalens_dashboard (публичный дашборд DataLens по ссылке,
+  период — filters; если включён).
 - Контроль исполнения (контрольных карт нет — поручение с признаком «На контроле»): list_controlled_action_items
   (реестр: state, due, supervisor="me"), get_control_dossier (дерево исполнения, продления, приёмка).
 - Документы: find_documents_by_content (по фрагменту текста — один вызов, без перебора формулировок); find_documents (поиск по признакам, несколько вариантов с match_reasons; relaxed — какие условия

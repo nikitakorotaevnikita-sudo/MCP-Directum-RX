@@ -18,11 +18,13 @@ from src.mcp_server.runner import ToolRunner
 from src.mcp_server.transfers import TransferStore
 from src.mcp_server.write_guard import ConfirmTokens, WriteAudit
 from src.services.classifier_client import ClassifierClient
+from src.services.datalens_client import DataLensClient
 from src.mcp_server.tools import (
     action_items,
     classifier as classifier_tools,
     citizen_requests,
     common,
+    datalens as datalens_tools,
     document_control,
     documents,
     employee_items,
@@ -79,6 +81,8 @@ INSTRUCTIONS = """mcpOGV — доступ к Directum RX от имени тек�
 16. Классификация обращений (если включены classifier_*): рубрики ищи classifier_search фразой языком классификатора
     (суть, ключевые фразы, официальные формулировки), финальный код выбирай сам и проверяй classifier_get.
     search_citizen_request_classifier — поиск подстроки в справочнике RX, для подбора рубрики по смыслу не подходит.
+17. Дашборд Yandex DataLens по ссылке (если включён get_datalens_dashboard): вызови его с ссылкой; другой период или
+    срез — filters с значением из values фильтра. Цифры, рейтинги и названия — только из ответа тула.
 """
 
 
@@ -94,8 +98,10 @@ def build_server(
     skills_dir: Path = SKILLS_DIR,
     write_audit: WriteAudit | None = None,
     classifier: Any | None = None,
+    datalens: Any | None = None,
 ) -> MCPServer:
-    """write_audit — включить тулы записи в RX; classifier — тулы классификатора (иначе они не регистрируются)."""
+    """write_audit — включить тулы записи в RX; classifier — тулы классификатора; datalens — тул дашбордов DataLens
+    (без них тулы не регистрируются)."""
     runner = ToolRunner(provider, usage)
     native = NativeProxyMiddleware(provider, TtlCache(NATIVE_TOOLS_TTL_SECONDS), usage)
     admin_gate = AdminGateMiddleware(provider, TtlCache(ADMIN_CHECK_TTL_SECONDS))
@@ -114,6 +120,8 @@ def build_server(
         write.register(mcp, runner, ConfirmTokens(), write_audit, transfers)
     if classifier is not None:
         classifier_tools.register(mcp, runner, classifier)
+    if datalens is not None:
+        datalens_tools.register(mcp, runner, datalens)
     guides = resources.load_domain_guides(skills_dir)
     odata.register(mcp, runner, MetadataCache(), guides)
     resources.register(mcp, guides)
@@ -163,7 +171,9 @@ def build_asgi_app(
     write_audit = WriteAudit(settings.MCP_WRITE_AUDIT_PATH) if settings.MCP_WRITE_ENABLED else None
     classifier = (ClassifierClient(settings.MCP_CLASSIFIER_URL, settings.MCP_CLASSIFIER_TIMEOUT_SECONDS)
                   if (settings.MCP_CLASSIFIER_URL or "").strip() else None)
-    mcp = build_server(provider, usage, write_audit=write_audit, classifier=classifier)
+    datalens = (DataLensClient(settings.MCP_DATALENS_URL.strip(), settings.MCP_DATALENS_TIMEOUT_SECONDS)
+                if (settings.MCP_DATALENS_URL or "").strip() else None)
+    mcp = build_server(provider, usage, write_audit=write_audit, classifier=classifier, datalens=datalens)
     app = mcp.streamable_http_app(
         stateless_http=True,
         json_response=True,
