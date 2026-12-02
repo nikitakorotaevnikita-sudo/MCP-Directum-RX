@@ -19,6 +19,7 @@
 | Правовой отдел — НПА | [`legal-acts-agent.md`](../prompts/legal-acts-agent.md) | mcpOGV, «Гарант» | `pa-*`, `doc-version`, `pdf-report`, `excel-report` |
 | Обращения граждан — УРОГ | [`citizen-requests-agent.md`](../prompts/citizen-requests-agent.md) | mcpOGV, «Гарант» | `og-*`, `pdf-report`, `excel-report` |
 | Контроль исполнения | [`control-agent.md`](../prompts/control-agent.md) | mcpOGV | `kd-*`, `pdf-report`, `excel-report`, `pdf-read` |
+| Помощник делопроизводителя | [`clerk-agent.md`](../prompts/clerk-agent.md) | mcpOGV | `incoming-classify`, `deadline-calc`, `resolution-draft`, `kd-resolution`, `og-registration`, `og-route`, `og-terms`, `og-repeat`, `og-letters`, `pdf-read` |
 | Классификатор обращений; Ответы на обращения граждан | репозиторий Class-OG-Final: `cowork/agent-instruction.md`, `cowork/answer-agent/agent-instruction.md` | mcpOGV (в т. ч. `classifier_search`, `classifier_get`), mcp-pravo | их навыки — в `docs/skills/` репозитория Class-OG-Final; отсюда берут `og-repeat`, `og-letters`, `og-answer-review` |
 
 **MCP «Гарант» (с ноября 2026):** `search_documents`, `get_document`, `get_document_block`, `find_fragments`,
@@ -109,6 +110,23 @@
 | «Запроси отчёт у исполнителя» | `kd-dossier` | `request_action_item_report` (запись, с подтверждением) |
 | «Можно ли снять с контроля?» | `kd-close` | `close_readiness.py`: что мешает, черновик причины |
 | «Подготовь проект резолюции по входящему» | `kd-resolution` | `get_resolution_history` → `suggest_resolution.py`: исполнитель, срок, контроль; выдача `create_action_items` после «да» |
+
+## Делопроизводство — агент «Помощник делопроизводителя»
+
+| Навык | Назначение |
+|---|---|
+| `incoming-classify` | Тип входящего (9 типов), уверенность, признаки, нужно ли действие |
+| `deadline-calc` | Срок исполнения: разбор формулировки, основание, дата по календарю RX (`add_working_days`), статус |
+| `resolution-draft` | Проект резолюции «Кому — что — срок — кому доложить», проверка формулировок, заготовки для RX |
+
+Юзкейсы:
+
+| Запрос пользователя | Навык | Что делает агент |
+|---|---|---|
+| «Что это за письмо?», «к сведению или отвечать?» | `incoming-classify` | `get_document` + `odata_get IIncomingLetters` + `get_document_text` → `classify_incoming.py` |
+| «До какого числа ответить?» | `deadline-calc` | `calc_deadline.py` → `add_working_days` по `rx_calls` → итог со статусом |
+| «Подготовь резолюцию», «проверь резолюцию» | `resolution-draft` (+ `kd-resolution` для исполнителя по истории) | `build_resolution.py`; передача руководителю `send_document_for_review` или поручения `create_action_items` после «да» |
+| «Разбери входящие за сегодня» | все три | `list_letters(direction="incoming")` → по каждому: тип, срок, резолюция |
 
 ## Главный агент ОГВ
 
