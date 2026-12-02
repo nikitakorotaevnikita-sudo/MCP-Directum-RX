@@ -91,7 +91,7 @@ $env:EB_PORT = "8030"
 $env:EB_ALLOWED_HOSTS = "localhost:8030,127.0.0.1:8030,<имя/IP, по которому ходит LibreChat>:8030"
 $env:EB_MCP_KEY = "<сгенерировать новый ключ>"  # обязателен при EB_HOST не loopback
 $env:EB_MAX_ROWS = "10000"
-$env:EB_TIMEOUT_SECONDS = "60"
+$env:EB_TIMEOUT_SECONDS = "180"
 Set-Location "<путь>\mcp-ebudget"
 & "<путь к python.exe>" -m src.ebudget_mcp
 ```
@@ -145,12 +145,12 @@ mcpServers:
     url: http://<тот же хост, что у mcpOGV>:8030/mcp
     headers:
       X-MCP-Key: "${EB_MCP_KEY}"
-    timeout: 180000
+    timeout: 600000
 ```
 
 `EB_MCP_KEY` — в окружение контейнера LibreChat (как ключ mcpOGV). Перезапустить LibreChat, в интерфейсе
-переинициализировать MCP-сервер `ebudget` и проверить, что видны 5 тулов `eb_*`. Таймаут 180 с — агрегация по
-крупным наборам идёт до минуты.
+переинициализировать MCP-сервер `ebudget` и проверить, что видны 5 тулов `eb_*`. Таймаут 600 с — портал на
+наборах в миллионы строк отвечает до 2–3 минут на страницу.
 
 ### 4.8. Откат
 

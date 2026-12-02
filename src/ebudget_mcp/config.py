@@ -8,7 +8,8 @@ class EBudgetSettings(BaseSettings):
     model_config = SettingsConfigDict(extra="ignore")
 
     EB_BASE_URL: str = "https://budget.gov.ru"
-    EB_TIMEOUT_SECONDS: float = 60.0
+    # Портал на наборах в миллионы строк отвечает до 2–3 минут
+    EB_TIMEOUT_SECONDS: float = 180.0
     # Сколько строк максимум читает eb_aggregate (страницы по 1000; одна строка бюджетного набора ~4 КБ)
     EB_MAX_ROWS: int = 10000
     EB_HOST: str = "127.0.0.1"

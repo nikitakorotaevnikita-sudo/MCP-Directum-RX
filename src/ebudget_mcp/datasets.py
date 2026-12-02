@@ -6,7 +6,7 @@
 дополняется «_» до 8 символов («94______»); это делает клиент.
 """
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 
 @dataclass(frozen=True)
@@ -22,9 +22,18 @@ class Dataset:
     filters: tuple[str, ...] = ()  # проверенные поля фильтров
     note: str = ""
     keywords: tuple[str, ...] = field(default=())
+    unit_field: str | None = None  # поле метки единиц (РУБ / ТЫС РУБ) — показывается, суммы не пересчитываются
+    version_fields: tuple[str, ...] = ()  # бюджетный цикл или редакция закона: без отбора суммы задваиваются
 
 
 BUDGET_SUMS = ("sumnextyear", "sumfirstyearplper", "sumsecondyearplper")
+CYCLE = ("informationset.budgetcycle",)
+LAW_VERSION = ("pzsubbudgetlaw.datelawproject", "pzsubbudgetlaw.budlawnumber")
+LAW_UNIT = "pzsubbudgetlaw.okeiname"
+LAW_NOTE = ("В наборе все редакции закона (закон, изменения, проекты) — отбирайте одну: filters "
+            "{\"pzsubbudgetlaw.budlawnumber\": \"66-РЗ\"} (подстрока) или group_by по редакции; список редакций — "
+            "eb_aggregate с group_by [\"pzsubbudgetlaw.datelawproject\", \"pzsubbudgetlaw.budlawnumber\"]. Метка единиц "
+            "(okeiname) ненадёжна: «ТЫС РУБ» встречается при суммах в рублях — сверяйте порядок величин")
 
 DATASETS: tuple[Dataset, ...] = (
     # --- организации и бюджеты ---
@@ -46,20 +55,25 @@ DATASETS: tuple[Dataset, ...] = (
             ("соглашение", "субсидия", "грант", "трансферт")),
     Dataset("mbt_plan", "7710568760-PLANMBTFB", "Перечень и объём межбюджетных трансфертов из федерального бюджета",
             "Субсидии и трансферты", "budget.budgetcode", "oktmo", ("sumyear",), ("budget.budgetname", "kvsr.name"),
-            ("budget.budgetcode",), "2,1 млн строк; по Удмуртии — около 31 тыс.",
-            ("трансферт", "мбт", "межбюджетн", "субвенц", "дотац")),
+            ("budget.budgetcode", "kvsr.name"), "2,1 млн строк; по Удмуртии — около 31 тыс.",
+            ("трансферт", "мбт", "межбюджетн", "субвенц", "дотац"), version_fields=CYCLE),
     Dataset("subsidies_fb", "7710168360-SUBSULFLIPFB", "Субсидии из федерального бюджета юрлицам, ИП и физлицам-производителям",
             "Субсидии и трансферты", None, None, BUDGET_SUMS, ("grbscode", "subsidies"), ("grbscode",),
             "Около 5,5 тыс. записей; фильтр по коду ГРБС (grbscode)",
             ("субсидия", "юрлиц", "грант", "федеральн")),
     Dataset("subsidies_mo", "7710168360-SUBSULFLIPBSMO", "Субсидии из бюджетов субъектов и МО юрлицам, ИП и физлицам",
             "Субсидии и трансферты", "budget.budgetcode", "oktmo", BUDGET_SUMS, ("budget.budgetname", "kvsr.name", "subsidies"),
-            ("budget.budgetcode",), "106 тыс. записей; по Удмуртии — 382",
-            ("субсидия", "юрлиц", "муниципальн", "регион")),
+            ("budget.budgetcode", "informationset.budgetcycle", "kvsr.name"),
+            "106 тыс. записей; по Удмуртии — 382. Записи всех бюджетных циклов (2022–2026) — для суммы за год "
+            "фильтруйте informationset.budgetcycle", ("субсидия", "юрлиц", "муниципальн", "регион"),
+            version_fields=CYCLE),
     # --- нацпроекты ---
     Dataset("np_passports", "7710168360-NPPASSPORT", "Паспорта национальных проектов: цели, задачи, финансирование, участники",
             "Национальные проекты", None, None, (), ("name",), ("codeproject",),
-            "34 нацпроекта; ответы большие — запрашивайте по одному (codeproject) и только нужные поля",
+            "34 нацпроекта, в т.ч. D «Цифровая экономика» (2018–2024) и Ц «Экономика данных и цифровая трансформация "
+            "государства» (2025–2030). Портал отдаёт по 10 на страницу. Поля-списки: nationalgoals (нац. цели), tasks "
+            "(задачи), purposes (показатели с базовыми и плановыми значениями), finsupports (финансирование по годам "
+            "fo2019…fo2030, тыс. руб.), nationalprojectstructure (федеральные проекты) — запрашивайте их в fields",
             ("нацпроект", "национальн", "проект", "цифровая экономика")),
     # --- муниципальный уровень ---
     Dataset("mo_finplan_ba", "7710168360-MEDIUMFINPLANMOBA", "Среднесрочный финплан МО: бюджетные ассигнования",
@@ -89,6 +103,28 @@ DATASETS: tuple[Dataset, ...] = (
             "Муниципальные бюджеты", None, None, (), (), (), "Фильтра по региону нет", ("долг", "муниципальн")),
     Dataset("mo_budget_law_guarantees", "7710568760-PRBUDLAWMOPROGGUARANTRUB", "Решение о бюджете МО: программа муниципальных гарантий",
             "Муниципальные бюджеты", None, None, (), (), (), "Фильтра по региону нет", ("гарант", "муниципальн")),
+    # --- бюджет субъекта (закон о бюджете) ---
+    Dataset("region_law_vsr", "7710568760-PRBUDLAWSUBMOVSR", "Закон о бюджете субъекта: ведомственная структура расходов",
+            "Бюджет субъекта", "budget.budgetcode", "oktmo", BUDGET_SUMS, ("kvsr.name", "rzpr.name", "kcsr.name", "kvr.name"),
+            ("budget.budgetcode", "kvsr.name", "kcsr.code", "pzsubbudgetlaw.budlawnumber"),
+            "Расходы по ведомствам (ГРБС), разделам, целевым статьям и видам расходов на 3 года — например, ассигнования "
+            "Минцифры УР: region 94, filters {\"kvsr.name\": \"ЦИФРОВ\"}. " + LAW_NOTE,
+            ("закон о бюджете", "ведомствен", "ассигнован", "грбс", "министерств", "расход"),
+            unit_field=LAW_UNIT, version_fields=LAW_VERSION),
+    Dataset("region_law_alloc", "7710568760-PRBUDLAWSUBMOALLOCAT", "Закон о бюджете субъекта: бюджетные ассигнования по разделам и целевым статьям",
+            "Бюджет субъекта", "budget.budgetcode", "oktmo", BUDGET_SUMS, ("rzpr.name", "kcsr.name", "kvr.name"),
+            ("budget.budgetcode", "kcsr.code", "pzsubbudgetlaw.budlawnumber"), LAW_NOTE,
+            ("закон о бюджете", "ассигнован", "госпрограмм", "целев"), unit_field=LAW_UNIT, version_fields=LAW_VERSION),
+    Dataset("region_law_main", "7710568760-PRBUDLAWSUBMOMAINCHARACT", "Закон о бюджете субъекта: основные характеристики (доходы, расходы, дефицит)",
+            "Бюджет субъекта", "budget.budgetcode", "oktmo", BUDGET_SUMS, ("mark",), ("budget.budgetcode",), LAW_NOTE,
+            ("закон о бюджете", "доход", "расход", "дефицит", "характеристик"), unit_field=LAW_UNIT, version_fields=LAW_VERSION),
+    Dataset("region_law_income", "7710568760-PRBUDLAWSUBMOBUDINC", "Закон о бюджете субъекта: доходы",
+            "Бюджет субъекта", "budget.budgetcode", "oktmo", BUDGET_SUMS, ("mark",), ("budget.budgetcode",), LAW_NOTE,
+            ("закон о бюджете", "доход"), unit_field=LAW_UNIT, version_fields=LAW_VERSION),
+    Dataset("region_law_mbt", "7710568760-PRBUDLAWSUBMOMBT", "Закон о бюджете субъекта: межбюджетные трансферты",
+            "Бюджет субъекта", "budget.budgetcode", "oktmo", BUDGET_SUMS, ("kvsr.name", "kcsr.name", "mark"),
+            ("budget.budgetcode", "kvsr.name"), LAW_NOTE, ("закон о бюджете", "трансферт", "мбт", "муниципальн"),
+            unit_field=LAW_UNIT, version_fields=LAW_VERSION),
     # --- услуги и работы ---
     Dataset("services_basic", "7710568760-BASICLISTSERVICE", "Базовые (отраслевые) перечни гос. и муниципальных услуг и работ",
             "Услуги и госзадания", None, None, (), ("info.foiv", "info.activityName"), ("srvcode",), "1 млн строк",
@@ -120,6 +156,11 @@ DATASETS: tuple[Dataset, ...] = (
     Dataset("kosgu", "7710568760-KBKKOSGU", "КОСГУ — классификация операций сектора госуправления", "Справочники", None, None,
             (), (), ("code",), "", ("косгу",)),
 )
+
+# Наборы, где лежат записи нескольких бюджетных циклов (проверено по полю informationset.budgetcycle)
+_CYCLED = {"budget_exec", "subsidies_fb", "mo_finplan_ba", "mo_finplan_main", "mo_finplan_revenue", "mo_finplan_rzpr",
+           "mo_finplan_subsid", "mo_finplan_borrow"}
+DATASETS = tuple(replace(d, version_fields=CYCLE) if d.alias in _CYCLED and not d.version_fields else d for d in DATASETS)
 
 # Есть в каталоге портала, но реестровый API отвечает 400 (проверено 02.12.2026): данные только на сайте
 UNAVAILABLE: dict[str, str] = {
