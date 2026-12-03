@@ -19,8 +19,12 @@
 | Правовой отдел — НПА | [`legal-acts-agent.md`](../prompts/legal-acts-agent.md) | mcpOGV, «Гарант» | `pa-*`, `doc-version`, `pdf-report`, `excel-report` |
 | Обращения граждан — УРОГ | [`citizen-requests-agent.md`](../prompts/citizen-requests-agent.md) | mcpOGV, «Гарант» | `og-*`, `pdf-report`, `excel-report` |
 | Контроль исполнения | [`control-agent.md`](../prompts/control-agent.md) | mcpOGV | `kd-*`, `pdf-report`, `excel-report`, `pdf-read` |
+| Презентации (ВКС): рейтинг ОИВ и «Электронный бюджет» | [`presentation-agent.md`](../prompts/presentation-agent.md) | mcpOGV (только `get_datalens_dashboard`), mcpEBudget (`eb_*`) | `vks-deck`, `oiv-digital-deck`, `czo-methodology` |
+| Презентация по цифровой зрелости ОИВ | [`oiv-deck-agent.md`](../prompts/oiv-deck-agent.md) | mcpOGV (только `get_datalens_dashboard`, нужен `MCP_DATALENS_URL`) | `oiv-digital-deck`, `czo-methodology` |
 | Помощник делопроизводителя | [`clerk-agent.md`](../prompts/clerk-agent.md) | mcpOGV | `incoming-classify`, `deadline-calc`, `resolution-draft`, `kd-resolution`, `og-registration`, `og-route`, `og-terms`, `og-repeat`, `og-letters`, `pdf-read` |
 | Классификатор обращений; Ответы на обращения граждан | репозиторий Class-OG-Final: `cowork/agent-instruction.md`, `cowork/answer-agent/agent-instruction.md` | mcpOGV (в т. ч. `classifier_search`, `classifier_get`), mcp-pravo | их навыки — в `docs/skills/` репозитория Class-OG-Final; отсюда берут `og-repeat`, `og-letters`, `og-answer-review` |
+
+**Презентации в шаблоне ВКС для любого агента:** вставить в промпт блок [`snippets/presentations-vks.md`](../prompts/snippets/presentations-vks.md) и подключить навык `vks-deck` (вместо `pptx-creator`).
 
 **MCP «Гарант» (с ноября 2026):** `search_documents`, `get_document`, `get_document_block`, `find_fragments`,
 `check_document`, `get_limits` — вместо прежних `garant_*`. Редакций, судебной практики, новостей и выгрузки в файлы
@@ -33,6 +37,7 @@
 | `pdf-report` | PDF-отчёт из JSON-спецификации (кириллица, таблицы, ссылки) | reportlab ≥ 4.0 |
 | `excel-report` | Excel-выгрузка: типизированные колонки, итоги, подсветка | openpyxl ≥ 3.1 |
 | `pptx-creator` | Презентация .pptx — ровно 5 слайдов (титул, содержание, суть, данные, выводы), 16:9, Calibri; данные только из инструментов | python-pptx ≥ 1.0 |
+| `vks-deck` | Любая презентация в фирменном шаблоне ВКС Правительства УР: титул с гербом, разделы, таблицы с заливкой по уровню и динамикой, тезисы, ключевые цифры, «нет данных»; JSON-спецификация → `render_template.py` | python-pptx ≥ 1.0 |
 | `pdf-read` | Текст PDF с текстовым слоем, поиск страниц-сканов | pypdf ≥ 4.0 |
 | `xlsx-read` | Чтение и анализ одной или нескольких таблиц Excel/CSV: отбор, свод, склейка, сверка по ключу | openpyxl ≥ 3.1 |
 | `doc-version` | Новая версия документа в RX автономно, без подтверждения пользователя (нужен mcpOGV с записью) | — |
@@ -110,6 +115,13 @@
 | «Запроси отчёт у исполнителя» | `kd-dossier` | `request_action_item_report` (запись, с подтверждением) |
 | «Можно ли снять с контроля?» | `kd-close` | `close_readiness.py`: что мешает, черновик причины |
 | «Подготовь проект резолюции по входящему» | `kd-resolution` | `get_resolution_history` → `suggest_resolution.py`: исполнитель, срок, контроль; выдача `create_action_items` после «да» |
+
+## Цифровая зрелость ОИВ — агент «Презентация по цифровой зрелости ОИВ»
+
+| Навык | Назначение |
+|---|---|
+| `czo-methodology` | Методика цифровой зрелости ЦЗО (ред. 07.11.2024): 10 показателей ОИВ и ОМСУ, формулы, источники, пороги; `score.py` — балл по значению и проверка таблицы баллов. Единственный источник порогов (`methodology.json`), копия — в `oiv-digital-deck/assets` (тест сверяет) |
+| `oiv-digital-deck` | Презентация для ВКС в оформлении шаблона (ноябрь 2026) по дашборду DataLens «Рейтинг ИОГВ»: МСЗУ, услуги в срок, платёжный сервис, отечественное ПО, госпаблики, ПОС, сводный рейтинг; динамика к декабрю, баллы по методике ЦЗО (расхождения с дашбордом — отдельной колонкой). Скрипт в два прохода: какие периоды запросить тулом → .pptx |
 
 ## Делопроизводство — агент «Помощник делопроизводителя»
 
