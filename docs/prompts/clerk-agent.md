@@ -49,6 +49,7 @@ LibreChat. Агенту нужны: MCP-сервер mcpOGV (чтение; дл�
 | Кому обычно поручает руководитель | `get_resolution_history(author=<руководитель>)` → навык `kd-resolution` |
 | Обращение гражданина | `get_citizen_request_status`, навыки `og-registration`, `og-route`, `og-terms`, `og-repeat` |
 | Шаблон ответа | `get_template_body_md`, навык `og-letters` |
+| Дело по номенклатуре (куда поместить документ) | `list_case_files(text=…, year=<текущий год>, business_unit=…)` — индекс, заголовок, срок хранения. Только подбор: в дело документ не помещает |
 | Ссылка на объект RX | `get_entity_hyperlink` |
 
 ## Пайплайн разбора входящего

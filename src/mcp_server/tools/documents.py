@@ -185,6 +185,34 @@ def register(mcp: MCPServer, runner: ToolRunner, transfers: TransferStore) -> No
         return await runner.run(ctx, "get_document_relations", action)
 
     @mcp.tool(annotations=READ_ONLY)
+    async def list_case_files(
+        ctx: Context,
+        text: Annotated[str | None, Field(description="Слова из заголовка или индекса дела, например «обращения граждан»; "
+                                                      "все слова должны встретиться")] = None,
+        index: Annotated[str | None, Field(description="Начало индекса дела, например «02» или «05-12»")] = None,
+        year: Annotated[int | None, Field(description="Год номенклатуры (ГГГГ); переходящие дела попадают в любой год. "
+                                                      "Пусто — все годы")] = None,
+        business_unit: Annotated[str | None, Field(description="НОР (наша организация) — часть названия")] = None,
+        department: Annotated[str | None, Field(description="Подразделение — часть названия")] = None,
+        include_closed: Annotated[bool, Field(description="true — и закрытые дела")] = False,
+        limit: Annotated[int, Field(description="Сколько дел вернуть (1–200)", ge=1)] = 100,
+    ) -> dict:
+        """Номенклатура дел (справочник «Дела» RX): индекс, заголовок, период, переходящее ли дело (long_term), НОР,
+        подразделение, группа регистрации, срок хранения. Для выбора дела, в которое помещается документ, и ответов
+        «в какое дело», «какие дела у отдела». Только чтение: помещения документа в дело этот тул не делает.
+        Пустой ответ при заданном year — смотри available_years и message."""
+
+        def action(s):
+            try:
+                return s.case_files.list(text=text, index=index, year=year, business_unit=business_unit,
+                                         department=department, include_closed=include_closed,
+                                         limit=min(limit, 200))
+            except ValueError as exc:
+                raise ToolError(str(exc)) from None
+
+        return await runner.run(ctx, "list_case_files", action)
+
+    @mcp.tool(annotations=READ_ONLY)
     async def list_relation_types(ctx: Context) -> dict:
         """Типы связей документов RX: системное имя (name), название (title) и заголовки групп панели «Связи»
         для обеих сторон (source_group, target_group). Нужно, чтобы выбрать relation в get_document_relations."""

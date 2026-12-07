@@ -4,6 +4,7 @@ from datetime import tzinfo
 import httpx
 
 from src.services.action_items import ActionItemService
+from src.services.case_files import CaseFilesService
 from src.services.admin_access import AdminAccessService
 from src.services.citizen_request_analytics import CitizenRequestAnalyticsService
 from src.services.citizen_answers import CitizenAnswersService
@@ -54,6 +55,7 @@ class DirectumServices:
     citizen_answers: CitizenAnswersService | None = None
     content_search: ContentSearchService | None = None
     document_relations: DocumentRelationsService | None = None
+    case_files: CaseFilesService | None = None
     service_account: bool = False
     # Отпечаток кредов текущего запроса (привязка токена подтверждения записи) и обезличенный id для аудита.
     credentials_fingerprint: str = ""
@@ -103,4 +105,5 @@ def build_directum_services(
         citizen_answers=CitizenAnswersService(client, document_text, tz=tz),
         content_search=ContentSearchService(client, document_text, qa_search, tz=tz),
         document_relations=relations,
+        case_files=CaseFilesService(client),
     )
