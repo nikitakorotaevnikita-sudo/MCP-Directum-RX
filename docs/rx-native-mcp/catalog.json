@@ -1,0 +1,1760 @@
+{
+ "initialize": {
+  "protocolVersion": "2025-06-18",
+  "capabilities": {
+   "logging": {},
+   "tools": {}
+  },
+  "serverInfo": {
+   "name": "Sungero.McpService",
+   "title": "Sungero MCP",
+   "version": "27.1.0.0031+b104815a478891e50c1e0e62fe9bb183dcd9a673"
+  }
+ },
+ "tools": [
+  {
+   "name": "complete_assignment",
+   "title": "Выполнить задание",
+   "description": "Выполняет задание с вариантом выполнения как кнопка результата в веб-клиенте: проверяет доступность действия, выполняет прикладные обработчики, проверяет незавершённые подзадачи и выполняет задание. Сначала вызовите get_assignment_results. Если действию нужен пользователь, возвращает ошибку и откатывает изменения. Ответ — задание в формате get_entity.",
+   "inputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Ид задания из find_entities или из ссылки."
+     },
+     "result": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Имя результата из get_assignment_results."
+     },
+     "text": {
+      "type": "string",
+      "description": "Текст задания (ActiveText). Необязательно."
+     }
+    },
+    "required": [
+     "id",
+     "result"
+    ],
+    "additionalProperties": false
+   },
+   "outputSchema": {
+    "type": "object",
+    "properties": {
+     "entityType": {
+      "type": "string"
+     },
+     "Id": {
+      "type": "integer",
+      "format": "int64"
+     },
+     "displayValue": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "hyperlink": {
+      "type": "string",
+      "format": "uri"
+     }
+    },
+    "required": [
+     "entityType",
+     "Id",
+     "displayValue",
+     "hyperlink"
+    ]
+   },
+   "annotations": {
+    "destructiveHint": true,
+    "readOnlyHint": false
+   }
+  },
+  {
+   "name": "create_entity",
+   "title": "Создание сущности",
+   "description": "Создает сущность заданного типа: тип заполняет значения по умолчанию, как в веб-клиенте, затем применяются переданные значения свойств и строки дочерних коллекций, остальные свойства сохраняют значения по умолчанию. Сохранение проходит те же проверки и обработчики, что в веб-клиенте, и выполняется с правами пользователя; сущность сохраняется вместе со строками или не сохраняется совсем. Перед вызовом получите схему свойств через describe_entity_type: обязательные свойства, свойства только на чтение и типы ссылок. Значения передаются в том же формате, что в ответе get_entity: строки и числа как есть, перечисление - имя значения, дата без времени - yyyy-MM-dd, дата со временем - ISO 8601, ссылка - ид сущности числом или объект { \"id\": ид }; ид для ссылок найдите через find_entities. Если обязательное свойство не заполнено, вызов вернет ошибки проверки - добавьте значения и повторите вызов. Содержимое свойств Data и Image передается строкой base64, свойства BinaryData - объектом { \"binaryDataId\": \"ид из get_upload_link\" }. Свойства и коллекции только на чтение этот инструмент не заполняет, абстрактные типы и задания не создает; задача сохраняется черновиком без запуска процесса; версии документа (коллекция Versions) - только на чтение, версию создает create_version после создания документа. Ответ - созданная сущность в формате get_entity с полями Id и hyperlink. Повторный вызов создаст еще одну сущность, а удалить сущность этим сервисом нельзя: перед вызовом убедитесь, что пользователь согласен.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "entityType": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Полное имя неабстрактного типа с модулем - поле name из ответа list_entity_types."
+     },
+     "properties": {
+      "type": "object",
+      "description": "Значения свойств новой сущности: объект { \"системное имя свойства\": значение }, например { \"Subject\": \"Поставка\", \"ValidTill\": \"2026-12-31\", \"Counterparty\": 31 }. Передавать можно только свойства без признака только на чтение из describe_entity_type. Чтобы создать сущность только со значениями по умолчанию, передайте пустой объект {}."
+     },
+     "collections": {
+      "type": "object",
+      "additionalProperties": {
+       "type": "array",
+       "items": {
+        "type": "object"
+       }
+      },
+      "description": "Строки дочерних коллекций: объект { \"имя коллекции\": [строки] }, строка - объект значений свойств строки, как properties, например { \"Milestones\": [{ \"Name\": \"Аванс\", \"Amount\": 1000 }] }. Строки добавляются после строк, заполненных по умолчанию."
+     }
+    },
+    "required": [
+     "entityType",
+     "properties"
+    ],
+    "additionalProperties": false
+   },
+   "outputSchema": {
+    "type": "object",
+    "properties": {
+     "entityType": {
+      "type": "string"
+     },
+     "hyperlink": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "entityType",
+     "hyperlink"
+    ]
+   },
+   "annotations": {
+    "destructiveHint": true,
+    "readOnlyHint": false
+   }
+  },
+  {
+   "name": "create_version",
+   "title": "Создание версии документа",
+   "description": "Создает новую версию существующего документа. Передайте documentId и выберите один источник. Из шаблона: передайте templateId, параметры шаблона будут заполнены значениями из документа. Из файла: сначала получите ссылку через get_upload_link и отправьте файл запросом POST с Content-Type: application/octet-stream. Затем передайте extension, binaryDataId из ответа get_upload_link и hash из ответа сервиса хранилищ. Пустой файл не принимается. Для каждой новой версии загрузите файл заново. У пользователя должно быть право на изменение документа. Если документ зашифрован, заблокирован другим пользователем или изменение версий запрещено, вызов вернет ошибку. Ответ — новая версия в формате элемента get_document_versions. Удалить версию этим сервисом нельзя: перед вызовом убедитесь, что пользователь согласен.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "documentId": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Ид документа. Документы ищет find_entities по типу Sungero.Content.ElectronicDocument или его наследникам."
+     },
+     "extension": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Расширение файла без точки, например docx или pdf: по нему выбирается приложение, которое открывает версию."
+     },
+     "binaryDataId": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Ид загруженных данных - binaryDataId из ответа get_upload_link, он же поле id из ответа сервиса хранилищ на запрос POST по этой ссылке."
+     },
+     "hash": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Хэш загруженных данных - поле hash из того же ответа сервиса хранилищ, как есть."
+     },
+     "templateId": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Ид шаблона документа для создания новой версии. Передавайте только вместе с documentId."
+     }
+    },
+    "required": [
+     "documentId"
+    ],
+    "oneOf": [
+     {
+      "required": [
+       "extension",
+       "binaryDataId",
+       "hash"
+      ],
+      "properties": {
+       "templateId": false
+      }
+     },
+     {
+      "required": [
+       "templateId"
+      ],
+      "properties": {
+       "extension": false,
+       "binaryDataId": false,
+       "hash": false
+      }
+     }
+    ],
+    "additionalProperties": false
+   },
+   "outputSchema": {
+    "type": "object",
+    "properties": {
+     "number": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "created": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "author": {
+      "anyOf": [
+       {
+        "type": "object",
+        "properties": {
+         "id": {
+          "type": "integer"
+         },
+         "displayValue": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "id"
+        ],
+        "additionalProperties": false
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "extension": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "size": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "signed": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "number",
+     "created",
+     "author",
+     "extension",
+     "size",
+     "signed"
+    ],
+    "additionalProperties": false
+   },
+   "annotations": {
+    "destructiveHint": true,
+    "readOnlyHint": false
+   }
+  },
+  {
+   "name": "describe_entity_type",
+   "title": "Схема типа сущности",
+   "description": "JSON Schema свойств типа сущности. Вызывайте, чтобы узнать системные имена свойств: ими задаются фильтры, сортировка и изменяемые значения. Полное имя типа сначала найдите через list_entity_types. Ключи properties - системные имена свойств, title - локализованное имя: по нему находите свойство, которое назвал пользователь. propertyType - тип свойства в Sungero: String, Text, Integer, DateTime, Navigation, Collection и другие. Ссылка на сущность (Navigation) - объект с полем id, полное имя целевого типа - в entityType, его локализованное имя - в entityTypeTitle. Дочерняя коллекция (Collection) - массив, каждый элемент массива - строка дочерней коллекции, ее свойства - в items. Перечисление (Enumeration) - допустимые значения в oneOf: const - значение, title - подпись. required - обязательные свойства, readOnly - свойство только для чтения. Обязательность и доступность, которые зависят от состояния сущности, в схеме не видны.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "entityType": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Полное имя типа с модулем или Guid типа - поле name или guid из ответа list_entity_types."
+     }
+    },
+    "required": [
+     "entityType"
+    ],
+    "additionalProperties": false
+   },
+   "outputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "type": {
+      "const": "object"
+     },
+     "title": {
+      "type": "string"
+     },
+     "description": {
+      "type": "string"
+     },
+     "properties": {
+      "$ref": "#/$defs/properties"
+     },
+     "required": {
+      "$ref": "#/$defs/required"
+     }
+    },
+    "required": [
+     "type",
+     "properties"
+    ],
+    "additionalProperties": false,
+    "$defs": {
+     "properties": {
+      "type": "object",
+      "additionalProperties": {
+       "$ref": "#/$defs/property"
+      }
+     },
+     "required": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "property": {
+      "type": "object",
+      "properties": {
+       "type": {
+        "enum": [
+         "string",
+         "integer",
+         "number",
+         "boolean",
+         "object",
+         "array"
+        ]
+       },
+       "format": {
+        "enum": [
+         "date",
+         "date-time",
+         "uuid"
+        ]
+       },
+       "contentEncoding": {
+        "const": "base64"
+       },
+       "propertyType": {
+        "type": "string"
+       },
+       "title": {
+        "type": "string"
+       },
+       "description": {
+        "type": "string"
+       },
+       "readOnly": {
+        "type": "boolean"
+       },
+       "maxLength": {
+        "type": "integer"
+       },
+       "oneOf": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "const": {
+           "type": "string"
+          },
+          "title": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "const"
+         ],
+         "additionalProperties": false
+        }
+       },
+       "entityType": {
+        "type": "string"
+       },
+       "entityTypeTitle": {
+        "type": "string"
+       },
+       "properties": {
+        "type": "object",
+        "additionalProperties": {
+         "$ref": "#/$defs/value"
+        }
+       },
+       "required": {
+        "$ref": "#/$defs/required"
+       },
+       "items": {
+        "$ref": "#/$defs/row"
+       }
+      },
+      "required": [
+       "propertyType"
+      ],
+      "additionalProperties": false
+     },
+     "value": {
+      "type": "object",
+      "properties": {
+       "type": {
+        "enum": [
+         "string",
+         "integer",
+         "number",
+         "boolean"
+        ]
+       },
+       "format": {
+        "enum": [
+         "date-time",
+         "uri"
+        ]
+       }
+      },
+      "required": [
+       "type"
+      ],
+      "additionalProperties": false
+     },
+     "row": {
+      "type": "object",
+      "properties": {
+       "type": {
+        "const": "object"
+       },
+       "properties": {
+        "$ref": "#/$defs/properties"
+       },
+       "required": {
+        "$ref": "#/$defs/required"
+       }
+      },
+      "required": [
+       "type",
+       "properties"
+      ],
+      "additionalProperties": false
+     }
+    }
+   },
+   "annotations": {
+    "readOnlyHint": true
+   }
+  },
+  {
+   "name": "find_child_entities",
+   "title": "Строки коллекции",
+   "description": "Возвращает строки одной дочерней коллекции сущности: например, строки табличной части или тексты задачи и задания - коллекция Texts. Сущность задается типом и ид, коллекция - системным именем свойства с propertyType Collection из describe_entity_type, свойства строки - в items этого свойства. Строка - объект со значениями свойств строки по системным именам, ссылка на другую сущность - объект { \"id\": ид, \"displayValue\": отображаемое значение }. filter и orderBy - по свойствам строки, по тем же правилам, что в find_entities. Без orderBy строки идут по возрастанию Id. За вызов возвращается не больше limit строк; если подходящих строк больше, в ответе truncated: true - уточните фильтр. Сущности нет или у пользователя нет прав на нее - ошибка. Текущий текст задачи или задания - строка Texts с наибольшим StartId: orderBy { \"property\": \"StartId\", \"direction\": \"desc\" } и limit 1; тексты, сформированные системой, отсекает фильтр { \"property\": \"IsAutoGenerated\", \"op\": \"eq\", \"value\": false }.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "entityType": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Полное имя типа с модулем - поле name из ответа list_entity_types - или Guid исходного типа, например typeGuid из гиперссылки. Можно передать тип-предок: сущность наследника тоже найдется и прочитается по собственному типу - со всеми его свойствами и коллекциями."
+     },
+     "id": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Ид сущности - поле Id записи из find_entities или id ссылки."
+     },
+     "collection": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Системное имя дочерней коллекции - свойства с propertyType Collection в describe_entity_type, например Texts."
+     },
+     "filter": {
+      "$ref": "#/$defs/filter",
+      "description": "Условие отбора строк, необязательное: не задано - все строки. Записывается так же, как filter в find_entities, но по свойствам строки - properties в items свойства-коллекции в describe_entity_type. Условие - { \"property\": системное имя свойства строки, \"op\": операция, \"value\": значение }, группы - { \"and\": [условия] } и { \"or\": [условия] }, их можно вкладывать. Через ссылку можно пройти на один уровень: \"property\": \"Author.Name\". Пример: { \"property\": \"IsAutoGenerated\", \"op\": \"eq\", \"value\": false }."
+     },
+     "orderBy": {
+      "type": "object",
+      "properties": {
+       "property": {
+        "type": "string",
+        "minLength": 1
+       },
+       "direction": {
+        "type": "string",
+        "enum": [
+         "asc",
+         "desc"
+        ]
+       }
+      },
+      "required": [
+       "property"
+      ],
+      "additionalProperties": false,
+      "description": "Сортировка по свойству строки: { \"property\": системное имя свойства, \"direction\": \"asc\" или \"desc\" }, по умолчанию asc. Сортировать можно по строке String, числу, дате, Boolean, Guid или перечислению. Не задана - по возрастанию Id строки."
+     },
+     "properties": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+       "type": "string",
+       "minLength": 1
+      },
+      "description": "Системные имена свойств строки, которые нужны в ответе. По умолчанию - все свойства строки, кроме бинарных; бинарные свойства (Data, Image, BinaryData) возвращаются, только если названы здесь. Называйте только нужные свойства: ответ станет меньше. Вложенные пути не поддерживаются: ссылка и так возвращается с отображаемым значением. BinaryData - объект { \"size\": размер в байтах, \"url\": ссылка на чтение данных, \"expiresAt\": дата и время, до которых действует ссылка }: данные читаются одним запросом GET по url без своих заголовков, до expiresAt."
+     },
+     "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 300,
+      "description": "Наибольшее число строк в ответе, от 1 до maximum. По умолчанию - maximum."
+     }
+    },
+    "required": [
+     "entityType",
+     "id",
+     "collection"
+    ],
+    "additionalProperties": false,
+    "$defs": {
+     "filter": {
+      "oneOf": [
+       {
+        "$ref": "#/$defs/filterCondition"
+       },
+       {
+        "$ref": "#/$defs/filterAnd"
+       },
+       {
+        "$ref": "#/$defs/filterOr"
+       }
+      ]
+     },
+     "filterAnd": {
+      "type": "object",
+      "properties": {
+       "and": {
+        "type": "array",
+        "items": {
+         "$ref": "#/$defs/filter"
+        }
+       }
+      },
+      "required": [
+       "and"
+      ],
+      "additionalProperties": false
+     },
+     "filterOr": {
+      "type": "object",
+      "properties": {
+       "or": {
+        "type": "array",
+        "minItems": 1,
+        "items": {
+         "$ref": "#/$defs/filter"
+        }
+       }
+      },
+      "required": [
+       "or"
+      ],
+      "additionalProperties": false
+     },
+     "filterCondition": {
+      "oneOf": [
+       {
+        "$ref": "#/$defs/filterComparison"
+       },
+       {
+        "$ref": "#/$defs/filterIn"
+       },
+       {
+        "$ref": "#/$defs/filterIsNull"
+       }
+      ]
+     },
+     "filterComparison": {
+      "type": "object",
+      "properties": {
+       "property": {
+        "$ref": "#/$defs/filterProperty"
+       },
+       "op": {
+        "type": "string",
+        "enum": [
+         "eq",
+         "ne",
+         "gt",
+         "ge",
+         "lt",
+         "le",
+         "contains",
+         "startsWith"
+        ]
+       },
+       "value": {
+        "$ref": "#/$defs/filterValue"
+       }
+      },
+      "required": [
+       "property",
+       "op",
+       "value"
+      ],
+      "additionalProperties": false
+     },
+     "filterIn": {
+      "type": "object",
+      "properties": {
+       "property": {
+        "$ref": "#/$defs/filterProperty"
+       },
+       "op": {
+        "const": "in"
+       },
+       "value": {
+        "type": "array",
+        "minItems": 1,
+        "maxItems": 1000,
+        "items": {
+         "$ref": "#/$defs/filterValue"
+        }
+       }
+      },
+      "required": [
+       "property",
+       "op",
+       "value"
+      ],
+      "additionalProperties": false
+     },
+     "filterIsNull": {
+      "type": "object",
+      "properties": {
+       "property": {
+        "$ref": "#/$defs/filterProperty"
+       },
+       "op": {
+        "const": "isNull"
+       },
+       "value": {
+        "type": "boolean"
+       }
+      },
+      "required": [
+       "property",
+       "op"
+      ],
+      "additionalProperties": false
+     },
+     "filterProperty": {
+      "type": "string",
+      "minLength": 1
+     },
+     "filterValue": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "number"
+       },
+       {
+        "type": "boolean"
+       },
+       {
+        "$ref": "#/$defs/filterReference"
+       }
+      ]
+     },
+     "filterReference": {
+      "type": "object",
+      "properties": {
+       "id": {
+        "type": "integer"
+       },
+       "displayValue": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "id"
+      ],
+      "additionalProperties": false
+     }
+    }
+   },
+   "outputSchema": {
+    "type": "object",
+    "properties": {
+     "items": {
+      "type": "array",
+      "items": {
+       "type": "object"
+      }
+     },
+     "truncated": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "items"
+    ],
+    "additionalProperties": false
+   },
+   "annotations": {
+    "readOnlyHint": true
+   }
+  },
+  {
+   "name": "find_entities",
+   "title": "Поиск сущностей",
+   "description": "Ищет сущности одного типа по фильтру. Полное имя типа найдите через list_entity_types, системные имена свойств для filter, orderBy и properties - через describe_entity_type. Запись - объект со значениями свойств по системным именам и гиперссылкой hyperlink на карточку в веб-клиенте: дайте ее пользователю, если он захочет открыть запись. У каждой записи есть entityType - полное имя ее собственного типа. При поиске по типу-предку запись содержит только свойства предка: остальные свойства записи возвращает get_entity. Ссылка на другую сущность - объект { \"id\": ид, \"displayValue\": отображаемое значение }. Условие на ссылку задается ид: если пользователь назвал контрагента, сотрудника или другую запись по имени, сначала найдите ее ид этим же инструментом по типу ссылки из describe_entity_type. Без orderBy записи идут по убыванию Id - сначала новые. За вызов возвращается не больше limit записей; если подходящих записей больше, в ответе truncated: true - уточните фильтр. У свойств BinaryData - только size, без ссылки: сущности здесь не загружаются, ссылку на чтение данных дает get_entity. Чтобы прочитать одну сущность по ид, вызывайте get_entity.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "entityType": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Полное имя типа с модулем - поле name из ответа list_entity_types. Можно передать тип-предок: найдутся и сущности наследников."
+     },
+     "filter": {
+      "$ref": "#/$defs/filter",
+      "description": "Условие отбора записей, необязательное: не задано - все записи типа. Условие - { \"property\": системное имя свойства, \"op\": операция, \"value\": значение }, группы - { \"and\": [условия] } и { \"or\": [условия] }, их можно вкладывать. Операции зависят от типа свойства (propertyType в describe_entity_type): строки String и Text - eq, ne, in, contains, startsWith, isNull; числа и даты - eq, ne, in, gt, ge, lt, le, isNull; перечисления, ссылки и Guid - eq, ne, in, isNull; Boolean - eq, ne. По дочерним коллекциям и бинарным свойствам фильтровать нельзя. in - непустой массив значений. contains и startsWith не различают регистр. ne выбирает и записи с пустым значением. isNull без value или с true - свойство пустое, с false - заполнено. Ссылка сравнивается по ид: \"value\": 15 или { \"id\": 15 }. Через ссылку можно пройти на один уровень: \"property\": \"Counterparty.Name\". Перечисление - имя значения из oneOf схемы типа. Дата - \"2026-10-01\", дата со временем - ISO 8601, например \"2026-10-01T09:30:00+03:00\"; без смещения - время пользователя. Дата без времени в условии на дату со временем означает весь день в часовом поясе пользователя: eq - в течение дня, gt - после этого дня, ge - с начала дня, lt - до начала дня, le - до конца дня. Пример: { \"and\": [ { \"property\": \"Name\", \"op\": \"contains\", \"value\": \"поставка\" }, { \"property\": \"Created\", \"op\": \"ge\", \"value\": \"2026-01-01\" } ] }."
+     },
+     "history": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+       "modified": {
+        "$ref": "#/$defs/historyPeriod"
+       },
+       "modifiedBy": {
+        "$ref": "#/$defs/historyUsers"
+       },
+       "read": {
+        "$ref": "#/$defs/historyPeriod"
+       },
+       "readBy": {
+        "$ref": "#/$defs/historyUsers"
+       }
+      },
+      "description": "Необязательные условия по истории. modified/read ограничивают даты, modifiedBy/readBy — список ИД пользователей. Условия объединяются через И."
+     },
+     "orderBy": {
+      "type": "object",
+      "properties": {
+       "property": {
+        "type": "string",
+        "minLength": 1
+       },
+       "direction": {
+        "type": "string",
+        "enum": [
+         "asc",
+         "desc"
+        ]
+       }
+      },
+      "required": [
+       "property"
+      ],
+      "additionalProperties": false,
+      "description": "Сортировка: { \"property\": системное имя свойства, \"direction\": \"asc\" или \"desc\" }, по умолчанию asc. Одно свойство: строка String, число, дата, Boolean, Guid или перечисление; по ссылкам, тексту Text, коллекциям и бинарным свойствам сортировать нельзя. Не задана - по убыванию Id, сначала новые."
+     },
+     "properties": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+       "type": "string",
+       "minLength": 1
+      },
+      "description": "Системные имена свойств, которые нужны в ответе. По умолчанию - все свойства, кроме дочерних коллекций и бинарных свойств; бинарные свойства (Data, Image, BinaryData) возвращаются, только если названы здесь. Называйте только нужные свойства: ответ станет меньше. Id возвращается, только если назван или аргумент не передан. Вложенные пути вроде Counterparty.Name не поддерживаются: ссылка и так возвращается с отображаемым значением. BinaryData - объект { \"size\": размер в байтах, \"url\": ссылка на чтение данных, \"expiresAt\": дата и время, до которых действует ссылка }: данные читаются одним запросом GET по url без своих заголовков, до expiresAt. find_entities отдает у BinaryData только size: ссылку дает get_entity."
+     },
+     "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "default": 300,
+      "maximum": 300,
+      "description": "Наибольшее число записей в ответе, от 1 до maximum. По умолчанию — 300."
+     }
+    },
+    "required": [
+     "entityType"
+    ],
+    "additionalProperties": false,
+    "$defs": {
+     "historyPeriod": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+       "from": {
+        "type": "string"
+       },
+       "to": {
+        "type": "string"
+       }
+      },
+      "minProperties": 1
+     },
+     "historyUsers": {
+      "type": "array",
+      "items": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "minItems": 1,
+      "maxItems": 100
+     },
+     "filter": {
+      "oneOf": [
+       {
+        "$ref": "#/$defs/filterCondition"
+       },
+       {
+        "$ref": "#/$defs/filterAnd"
+       },
+       {
+        "$ref": "#/$defs/filterOr"
+       }
+      ]
+     },
+     "filterAnd": {
+      "type": "object",
+      "properties": {
+       "and": {
+        "type": "array",
+        "items": {
+         "$ref": "#/$defs/filter"
+        }
+       }
+      },
+      "required": [
+       "and"
+      ],
+      "additionalProperties": false
+     },
+     "filterOr": {
+      "type": "object",
+      "properties": {
+       "or": {
+        "type": "array",
+        "minItems": 1,
+        "items": {
+         "$ref": "#/$defs/filter"
+        }
+       }
+      },
+      "required": [
+       "or"
+      ],
+      "additionalProperties": false
+     },
+     "filterCondition": {
+      "oneOf": [
+       {
+        "$ref": "#/$defs/filterComparison"
+       },
+       {
+        "$ref": "#/$defs/filterIn"
+       },
+       {
+        "$ref": "#/$defs/filterIsNull"
+       }
+      ]
+     },
+     "filterComparison": {
+      "type": "object",
+      "properties": {
+       "property": {
+        "$ref": "#/$defs/filterProperty"
+       },
+       "op": {
+        "type": "string",
+        "enum": [
+         "eq",
+         "ne",
+         "gt",
+         "ge",
+         "lt",
+         "le",
+         "contains",
+         "startsWith"
+        ]
+       },
+       "value": {
+        "$ref": "#/$defs/filterValue"
+       }
+      },
+      "required": [
+       "property",
+       "op",
+       "value"
+      ],
+      "additionalProperties": false
+     },
+     "filterIn": {
+      "type": "object",
+      "properties": {
+       "property": {
+        "$ref": "#/$defs/filterProperty"
+       },
+       "op": {
+        "const": "in"
+       },
+       "value": {
+        "type": "array",
+        "minItems": 1,
+        "maxItems": 1000,
+        "items": {
+         "$ref": "#/$defs/filterValue"
+        }
+       }
+      },
+      "required": [
+       "property",
+       "op",
+       "value"
+      ],
+      "additionalProperties": false
+     },
+     "filterIsNull": {
+      "type": "object",
+      "properties": {
+       "property": {
+        "$ref": "#/$defs/filterProperty"
+       },
+       "op": {
+        "const": "isNull"
+       },
+       "value": {
+        "type": "boolean"
+       }
+      },
+      "required": [
+       "property",
+       "op"
+      ],
+      "additionalProperties": false
+     },
+     "filterProperty": {
+      "type": "string",
+      "minLength": 1
+     },
+     "filterValue": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "number"
+       },
+       {
+        "type": "boolean"
+       },
+       {
+        "$ref": "#/$defs/filterReference"
+       }
+      ]
+     },
+     "filterReference": {
+      "type": "object",
+      "properties": {
+       "id": {
+        "type": "integer"
+       },
+       "displayValue": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "id"
+      ],
+      "additionalProperties": false
+     }
+    }
+   },
+   "outputSchema": {
+    "type": "object",
+    "properties": {
+     "items": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "entityType": {
+         "type": "string"
+        },
+        "hyperlink": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "entityType",
+        "hyperlink"
+       ]
+      }
+     },
+     "truncated": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "items"
+    ],
+    "additionalProperties": false
+   },
+   "annotations": {
+    "readOnlyHint": true
+   }
+  },
+  {
+   "name": "find_tasks_by_attachment",
+   "title": "Поиск задач по вложению",
+   "description": "Ищет задачи, у которых сущность есть во вложениях: во вложениях самой задачи или добавленных в ее заданиях, в любой группе вложений. Возвращаются только задачи, в том числе подзадачи; задания и уведомления - нет. Сущность задается типом и ид: например, документ - чтобы найти задачи по нему. Задача - объект с полным именем ее собственного типа entityType, значениями свойств базового типа задачи Sungero.Workflow.Task по системным именам и гиперссылкой hyperlink на карточку в веб-клиенте: дайте ее пользователю, если он захочет открыть задачу. Имена свойств - в describe_entity_type для Sungero.Workflow.Task. Ссылка на другую сущность - объект { \"id\": ид, \"displayValue\": отображаемое значение }. Задачи идут по убыванию даты создания - сначала новые. За вызов возвращается не больше limit задач; если подходящих задач больше, в ответе truncated: true и возвращаются самые новые. Возвращаются только задачи, которые пользователь может читать. Тексты задачи читает find_child_entities с entityType Sungero.Workflow.Task, Id задачи и collection Texts.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "entityType": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Полное имя типа вложенной сущности с модулем - поле name из ответа list_entity_types, например тип документа. Можно передать тип-предок: вложения типов-наследников тоже найдутся."
+     },
+     "id": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Ид вложенной сущности - поле Id записи из find_entities или id ссылки."
+     },
+     "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 300,
+      "description": "Наибольшее число задач в ответе, от 1 до maximum. По умолчанию - maximum."
+     }
+    },
+    "required": [
+     "entityType",
+     "id"
+    ],
+    "additionalProperties": false
+   },
+   "outputSchema": {
+    "type": "object",
+    "properties": {
+     "items": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "entityType": {
+         "type": "string"
+        },
+        "hyperlink": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "entityType",
+        "hyperlink"
+       ]
+      }
+     },
+     "truncated": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "items"
+    ],
+    "additionalProperties": false
+   },
+   "annotations": {
+    "readOnlyHint": true
+   }
+  },
+  {
+   "name": "get_assignment_results",
+   "title": "Результаты задания",
+   "description": "Возвращает варианты выполнения, которые пользователь может выбрать для задания сейчас. Вызывайте перед complete_assignment и передайте одно из полученных имён в аргумент result.",
+   "inputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Ид задания из find_entities или из ссылки."
+     }
+    },
+    "required": [
+     "id"
+    ],
+    "additionalProperties": false
+   },
+   "outputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "items": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "name": {
+         "type": "string"
+        },
+        "title": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "name",
+        "title"
+       ],
+       "additionalProperties": false
+      }
+     }
+    },
+    "required": [
+     "items"
+    ],
+    "additionalProperties": false
+   },
+   "annotations": {
+    "readOnlyHint": true
+   }
+  },
+  {
+   "name": "get_document_relations",
+   "title": "Связи документа",
+   "description": "Возвращает документы, связанные с документом, - связи первого уровня, как на панели связей карточки в веб-клиенте. Документ задается ид, его тип не важен. Каждый элемент - одна связь: relationType - системное имя типа связи (поле Name записи Sungero.CoreEntities.RelationType), relationTypeTitle - заголовок группы связей в карточке, direction - outgoing, если документ - источник связи, а связанный документ - ее цель, incoming - наоборот, document - полное имя типа связанного документа entityType, значения свойств базового типа документа Sungero.Content.ElectronicDocument по системным именам и гиперссылка hyperlink на карточку в веб-клиенте: дайте ее пользователю, если он захочет открыть документ. Ссылка на другую сущность - объект { \"id\": ид, \"displayValue\": отображаемое значение }. Чтобы прочитать другие свойства связанного документа, вызовите get_entity с entityType и Id документа. Связи типов без направления хранятся в одном из направлений: чтобы получить их, не передавайте direction. Связи идут по relationType, затем исходящие перед входящими, затем по убыванию Id связанного документа. За вызов возвращается не больше limit связей; если подходящих связей больше, в ответе truncated: true - уточните relationType или direction. Возвращаются только связи с документами, которые пользователь может читать. Документа нет или у пользователя нет прав на него - ошибка. Версии документа возвращает get_document_versions.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Ид документа любого типа - поле Id документа из find_entities, get_entity или id ссылки на документ."
+     },
+     "relationType": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Системное имя типа связи - поле Name записи Sungero.CoreEntities.RelationType, то же, что relationType в ответе. Без учета регистра. Без него - связи всех типов. Типы связей ищет find_entities по Sungero.CoreEntities.RelationType."
+     },
+     "direction": {
+      "type": "string",
+      "enum": [
+       "outgoing",
+       "incoming"
+      ],
+      "description": "Направление связи: outgoing - документ - источник, связанные документы - цели, incoming - связанные документы - источники. Без него - связи в обоих направлениях."
+     },
+     "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 300,
+      "description": "Наибольшее число связей в ответе, от 1 до maximum. По умолчанию - maximum."
+     }
+    },
+    "required": [
+     "id"
+    ],
+    "additionalProperties": false
+   },
+   "outputSchema": {
+    "type": "object",
+    "properties": {
+     "items": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "relationType": {
+         "type": "string"
+        },
+        "relationTypeTitle": {
+         "type": "string"
+        },
+        "direction": {
+         "type": "string",
+         "enum": [
+          "outgoing",
+          "incoming"
+         ]
+        },
+        "document": {
+         "type": "object",
+         "properties": {
+          "entityType": {
+           "type": "string"
+          },
+          "hyperlink": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "entityType",
+          "hyperlink"
+         ]
+        }
+       },
+       "required": [
+        "relationType",
+        "direction",
+        "document"
+       ],
+       "additionalProperties": false
+      }
+     },
+     "truncated": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "items"
+    ],
+    "additionalProperties": false
+   },
+   "annotations": {
+    "readOnlyHint": true
+   }
+  },
+  {
+   "name": "get_document_versions",
+   "title": "Версии документа",
+   "description": "Возвращает версии документа по ид: number - номер, created - дата и время создания, author - ссылка { \"id\": ид, \"displayValue\": отображаемое значение } на пользователя, extension - расширение файла, size - размер тела в байтах, signed - true, если у версии есть хотя бы одна электронная подпись любого вида. Версии идут по убыванию номера: сначала последняя. Документ задается ид, его тип не важен. Скрытые версии возвращаются только пользователю, который может менять документ, как в веб-клиенте. Документа нет или у пользователя нет прав на него - ошибка. Связанные документы возвращает get_document_relations. Ссылку на скачивание тела версии дает get_version_download_link.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Ид документа любого типа - поле Id документа из find_entities, get_entity или id ссылки на документ."
+     }
+    },
+    "required": [
+     "id"
+    ],
+    "additionalProperties": false
+   },
+   "outputSchema": {
+    "type": "object",
+    "properties": {
+     "items": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "number": {
+         "anyOf": [
+          {
+           "type": "integer"
+          },
+          {
+           "type": "null"
+          }
+         ]
+        },
+        "created": {
+         "anyOf": [
+          {
+           "type": "string"
+          },
+          {
+           "type": "null"
+          }
+         ]
+        },
+        "author": {
+         "anyOf": [
+          {
+           "type": "object",
+           "properties": {
+            "id": {
+             "type": "integer"
+            },
+            "displayValue": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "id"
+           ],
+           "additionalProperties": false
+          },
+          {
+           "type": "null"
+          }
+         ]
+        },
+        "extension": {
+         "anyOf": [
+          {
+           "type": "string"
+          },
+          {
+           "type": "null"
+          }
+         ]
+        },
+        "size": {
+         "anyOf": [
+          {
+           "type": "integer"
+          },
+          {
+           "type": "null"
+          }
+         ]
+        },
+        "signed": {
+         "type": "boolean"
+        }
+       },
+       "required": [
+        "number",
+        "created",
+        "author",
+        "extension",
+        "size",
+        "signed"
+       ],
+       "additionalProperties": false
+      }
+     }
+    },
+    "required": [
+     "items"
+    ],
+    "additionalProperties": false
+   },
+   "annotations": {
+    "readOnlyHint": true
+   }
+  },
+  {
+   "name": "get_entity",
+   "title": "Чтение сущности",
+   "description": "Возвращает одну сущность по типу и ид: значения свойств по системным именам и гиперссылку hyperlink на карточку в веб-клиенте - дайте ее пользователю, если он захочет открыть запись. Ответ всегда содержит entityType, Id, displayValue и hyperlink. Формат hyperlink: {webClientBaseUri}?type={typeGuid}&id={id}; hyperlink - поле ответа, а не входной аргумент. Чтобы прочитать сущность по гиперссылке, передайте typeGuid в entityType, id - в id и сразу вызовите get_entity без предварительных list_entity_types и describe_entity_type. Сущность читается по ее собственному типу, даже если передан тип-предок: entityType в ответе - полное имя этого типа, свойства - его свойства. Ид берите из ответа find_entities или из ссылки в другой сущности, тип ссылки - entityType свойства в describe_entity_type. Ссылка на другую сущность - объект { \"id\": ид, \"displayValue\": отображаемое значение }. Строки дочерних коллекций не возвращаются: их читает find_child_entities. Сущности нет или у пользователя нет прав на нее - ошибка. Чтобы найти сущности по условию, вызывайте find_entities.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "entityType": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Полное имя типа с модулем - поле name из ответа list_entity_types - или Guid исходного типа, например typeGuid из гиперссылки. Можно передать тип-предок: сущность наследника тоже найдется и прочитается по собственному типу - со всеми его свойствами и коллекциями."
+     },
+     "id": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Ид сущности - поле Id записи из find_entities или id ссылки."
+     },
+     "properties": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+       "type": "string",
+       "minLength": 1
+      },
+      "description": "Системные имена свойств, которые нужны в ответе. По умолчанию - все свойства, кроме дочерних коллекций и бинарных свойств; бинарные свойства (Data, Image, BinaryData) возвращаются, только если названы здесь. Называйте только нужные свойства: ответ станет меньше. Id возвращается, только если назван или аргумент не передан. Вложенные пути вроде Counterparty.Name не поддерживаются: ссылка и так возвращается с отображаемым значением. BinaryData - объект { \"size\": размер в байтах, \"url\": ссылка на чтение данных, \"expiresAt\": дата и время, до которых действует ссылка }: данные читаются одним запросом GET по url без своих заголовков, до expiresAt. find_entities отдает у BinaryData только size: ссылку дает get_entity."
+     }
+    },
+    "required": [
+     "entityType",
+     "id"
+    ],
+    "additionalProperties": false
+   },
+   "outputSchema": {
+    "type": "object",
+    "properties": {
+     "entityType": {
+      "type": "string"
+     },
+     "Id": {
+      "type": "integer",
+      "format": "int64"
+     },
+     "displayValue": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "hyperlink": {
+      "type": "string",
+      "format": "uri"
+     }
+    },
+    "required": [
+     "entityType",
+     "Id",
+     "displayValue",
+     "hyperlink"
+    ]
+   },
+   "annotations": {
+    "readOnlyHint": true
+   }
+  },
+  {
+   "name": "get_upload_link",
+   "title": "Ссылка на загрузку файла",
+   "description": "Возвращает ссылку на загрузку файла в сервис хранилищ: url - ссылка, binaryDataId - ид данных, которые будут загружены по ссылке, expiresAt - дата и время, до которых ссылка действует. Первый шаг загрузки новой версии документа. Файл отправляется одним запросом POST по url: тело запроса - байты файла как есть, заголовок Content-Type: application/octet-stream, токен MCP не нужен. Заголовок Content-Type обязателен: без него часть HTTP-клиентов помечает тело как форму, и сервис хранилищ может сохранить пустые данные. Форма (multipart/form-data или application/x-www-form-urlencoded) не подходит. Пример для curl: curl -X POST -H \"Content-Type: application/octet-stream\" --data-binary @report.pdf \"<url>\". В ответе - JSON с полями id, size и hash загруженных данных: id совпадает с binaryDataId, size - с размером файла. Затем вызовите create_version: documentId - ид документа, extension - расширение файла, binaryDataId - binaryDataId из ответа этого инструмента, hash - hash из ответа сервиса хранилищ. Одна ссылка - один файл; ссылка действует несколько минут, срок истек - вызовите инструмент снова. Кто получил ссылку, тот до конца срока может загрузить по ней файл. Загруженный файл, который не привязали к документу, сервис хранилищ через некоторое время удаляет.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+   },
+   "outputSchema": {
+    "type": "object",
+    "properties": {
+     "url": {
+      "type": "string",
+      "format": "uri"
+     },
+     "method": {
+      "const": "POST"
+     },
+     "headers": {
+      "type": "object",
+      "properties": {
+       "Content-Type": {
+        "const": "application/octet-stream"
+       }
+      },
+      "required": [
+       "Content-Type"
+      ],
+      "additionalProperties": false
+     },
+     "binaryDataId": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "expiresAt": {
+      "type": "string",
+      "format": "date-time"
+     }
+    },
+    "required": [
+     "url",
+     "method",
+     "headers",
+     "binaryDataId",
+     "expiresAt"
+    ],
+    "additionalProperties": false
+   },
+   "annotations": {
+    "readOnlyHint": true
+   }
+  },
+  {
+   "name": "get_version_download_link",
+   "title": "Ссылка на скачивание версии",
+   "description": "Возвращает ссылку на скачивание тела версии документа из сервиса хранилищ: url - ссылка, expiresAt - дата и время, до которых она действует, size - размер тела в байтах, extension - расширение файла. Тело скачивается одним запросом GET по url, без своих заголовков и без токена MCP: в ответе - байты файла. Ссылка действует несколько минут, до expiresAt ею можно пользоваться несколько раз; срок истек - вызовите инструмент снова. Кто получил ссылку, тот до конца срока скачает тело. Документ задается ид, его тип не важен. Без versionNumber - последняя версия; номера версий возвращает get_document_versions. Ссылки на тела зашифрованных документов не выдаются. Документа нет или у пользователя нет прав на него - ошибка.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "documentId": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Ид документа любого типа - поле Id документа из find_entities, get_entity или id ссылки на документ."
+     },
+     "versionNumber": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Номер версии - поле number из get_document_versions. Не задан - последняя версия."
+     }
+    },
+    "required": [
+     "documentId"
+    ],
+    "additionalProperties": false
+   },
+   "outputSchema": {
+    "type": "object",
+    "properties": {
+     "url": {
+      "type": "string",
+      "format": "uri"
+     },
+     "expiresAt": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "size": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "extension": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "url",
+     "expiresAt",
+     "size",
+     "extension"
+    ],
+    "additionalProperties": false
+   },
+   "annotations": {
+    "readOnlyHint": true
+   }
+  },
+  {
+   "name": "list_entity_types",
+   "title": "Типы сущностей",
+   "description": "Список типов сущностей Sungero: справочников, документов, задач и заданий. Вызывайте, чтобы найти полное имя типа: оно нужно в аргументе entityType других инструментов, например describe_entity_type. Для каждого типа возвращаются полное имя с модулем (name), Guid типа (guid), локализованное имя (title), вид (kind), признак абстрактного типа (abstract) и полное имя ближайшего типа-предка (baseType); если предка нет в списке, baseType нет. По типу-предку и по абстрактному типу можно искать: find_entities, get_entity и find_tasks_by_attachment найдут сущности всех его наследников. Абстрактный тип нельзя создать: create_entity принимает только тип с abstract false. Свойства типов не возвращаются, их отдает describe_entity_type. Список не зависит от прав пользователя. Типов сотни, поэтому сужайте поиск аргументами query и kind.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "query": {
+      "type": "string",
+      "description": "Подстроки для поиска без учета регистра в локализованном и в полном имени типа. Подстроки соединяются операторами И/ИЛИ или AND/OR заглавными буквами через пробелы. И имеет более высокий приоритет, чем ИЛИ; скобки не поддерживаются. Пример: «договор И соглашен ИЛИ счет»."
+     },
+     "kind": {
+      "type": "string",
+      "enum": [
+       "databook",
+       "document",
+       "task",
+       "assignment"
+      ],
+      "description": "Вид типа: databook - справочник, document - документ, task - задача, assignment - задание или уведомление. Не задан - типы всех видов."
+     }
+    },
+    "additionalProperties": false
+   },
+   "outputSchema": {
+    "type": "object",
+    "properties": {
+     "items": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "name": {
+         "type": "string"
+        },
+        "guid": {
+         "type": "string",
+         "format": "uuid"
+        },
+        "title": {
+         "type": "string"
+        },
+        "kind": {
+         "type": "string",
+         "enum": [
+          "databook",
+          "document",
+          "task",
+          "assignment"
+         ]
+        },
+        "abstract": {
+         "type": "boolean"
+        },
+        "baseType": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "name",
+        "guid",
+        "kind",
+        "abstract"
+       ],
+       "additionalProperties": false
+      }
+     }
+    },
+    "required": [
+     "items"
+    ],
+    "additionalProperties": false
+   },
+   "annotations": {
+    "readOnlyHint": true
+   }
+  },
+  {
+   "name": "start_task",
+   "title": "Старт задачи",
+   "description": "Стартует задачу-черновик как кнопка «Старт» в веб-клиенте: проверяет доступность действия, выполняет прикладные обработчики действия и стартует задачу. Если действию нужен пользователь, возвращает ошибку. Ответ — задача в формате get_entity.",
+   "inputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Ид задачи из find_entities или из ссылки."
+     }
+    },
+    "required": [
+     "id"
+    ],
+    "additionalProperties": false
+   },
+   "outputSchema": {
+    "type": "object",
+    "properties": {
+     "entityType": {
+      "type": "string"
+     },
+     "Id": {
+      "type": "integer",
+      "format": "int64"
+     },
+     "displayValue": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "hyperlink": {
+      "type": "string",
+      "format": "uri"
+     }
+    },
+    "required": [
+     "entityType",
+     "Id",
+     "displayValue",
+     "hyperlink"
+    ]
+   },
+   "annotations": {
+    "destructiveHint": true,
+    "readOnlyHint": false
+   }
+  },
+  {
+   "name": "update_entity",
+   "title": "Изменение сущности",
+   "description": "Меняет сущность: только переданные свойства и строки дочерних коллекций, остальные значения остаются как есть. Сохранение проходит те же проверки и обработчики, что в веб-клиенте, и выполняется с правами пользователя; все изменения вызова сохраняются вместе или не сохраняются совсем. Перед вызовом получите схему свойств через describe_entity_type, а текущие значения - через get_entity; ид строк коллекций возвращает find_child_entities. Значения передаются в том же формате, что в ответе get_entity: строки и числа как есть, перечисление - имя значения, дата без времени - yyyy-MM-dd, дата со временем - ISO 8601, ссылка - ид сущности числом или объект { \"id\": ид }, null - очистить свойство. Содержимое свойств Data и Image передается строкой base64, свойства BinaryData - объектом { \"binaryDataId\": \"ид из get_upload_link\" }; null очищает свойство. Свойства и коллекции только на чтение этот инструмент не меняет; версии документа (коллекция Versions) - только на чтение, новую версию создает create_version. Если сущность открыта на редактирование или заблокирована, вызов сразу вернет ошибку - повторите позже. Ответ - сущность после сохранения в формате get_entity с гиперссылкой hyperlink. Изменение нельзя отменить этим сервисом: перед вызовом убедитесь, что пользователь согласен.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "entityType": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Полное имя собственного типа сущности - поле entityType из ответа get_entity или find_entities. Тип-предок не подходит: вызов вернет ошибку с нужным типом."
+     },
+     "id": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Ид сущности - поле Id из get_entity или find_entities."
+     },
+     "changes": {
+      "type": "object",
+      "description": "Новые значения свойств: объект { \"системное имя свойства\": значение }, например { \"Subject\": \"Поставка\", \"ValidTill\": \"2026-12-31\", \"Counterparty\": 31 }. Менять можно только свойства без признака только на чтение из describe_entity_type. Если меняются только строки коллекций, передайте пустой объект {}."
+     },
+     "collections": {
+      "type": "object",
+      "additionalProperties": {
+       "type": "object",
+       "properties": {
+        "add": {
+         "type": "array",
+         "items": {
+          "type": "object"
+         }
+        },
+        "update": {
+         "type": "array",
+         "items": {
+          "type": "object",
+          "properties": {
+           "id": {
+            "type": "integer",
+            "minimum": 1
+           }
+          },
+          "required": [
+           "id"
+          ]
+         }
+        },
+        "delete": {
+         "type": "array",
+         "items": {
+          "type": "integer",
+          "minimum": 1
+         }
+        }
+       },
+       "additionalProperties": false
+      },
+      "description": "Изменения строк дочерних коллекций: объект { \"имя коллекции\": { \"add\": [новые строки], \"update\": [изменения строк], \"delete\": [ид строк] } }. Строка в add - объект значений свойств строки, как changes; в update - такой же объект с id строки, например { \"id\": 15, \"Quantity\": 3 }; delete - ид удаляемых строк. Каждую строку называйте в update и delete один раз. Ид строк возвращает find_child_entities."
+     }
+    },
+    "required": [
+     "entityType",
+     "id",
+     "changes"
+    ],
+    "additionalProperties": false
+   },
+   "outputSchema": {
+    "type": "object",
+    "properties": {
+     "entityType": {
+      "type": "string"
+     },
+     "hyperlink": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "entityType",
+     "hyperlink"
+    ]
+   },
+   "annotations": {
+    "destructiveHint": true,
+    "readOnlyHint": false
+   }
+  }
+ ],
+ "resources": [],
+ "prompts": []
+}

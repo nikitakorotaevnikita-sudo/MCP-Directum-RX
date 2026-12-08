@@ -15,10 +15,28 @@ Directum RX нормоконтроль проверяет **содержание
 
 ## Данные
 
-- Карточка: `get_legal_act(act_id)` → `act` (вид, нормативный, номер, дата, `approval_state_label`, публикация),
-  `prepared_by`, `department`, `signatory`, `has_text`.
-- Текст: `get_document_text(act_id)`. `truncated: true` — проверена только часть, скажи это. Нет текста (скан) —
-  проверяй только карточку и прямо скажи, что текст не проверен.
+Все данные проекта — Directum RX, сервер Sungero MCP. Имена типов, свойств и фильтры — навык `rx-gd-entities`
+(`references/legal-acts.md`, `references/documents.md`); `list_entity_types` и `describe_entity_type` не вызывай,
+в каждом вызове — `limit` и `properties`.
+
+- **Найти проект** (если не найден в беседе): `find_entities`, тип `GD.LegalActs.LegalAct`, filter
+  `[property: RegistrationNumber, op: eq, value: 26-044]` (или по `Subject` contains), properties `Name`,
+  `RegistrationNumber`, `RegistrationDate`, `DocumentKind`, limit 5.
+- **Карточка:** `get_entity` проекта, properties `DocumentKind`, `Category`, `IsNormative`, `Subject`,
+  `RegistrationNumber`, `RegistrationDate`, `InternalApprovalState`, `PreparedBy`, `Department`, `BusinessUnit`,
+  `OurSignatory`, `AccessLabelGD` (гриф), `IsPublication`, `PlaceOfPublication`, `HasVersions`. Ссылки называй по
+  `displayValue`; ид и системные имена пользователю не показывай.
+- **Пояснительная записка и приложения:** `get_document_relations` (ид проекта, limit 20) — группа по
+  `relationTypeTitle` (приложения — тип связи `Addendum`), имя документа — `document`.
+- **Текст** — файл версии, нужно выполнение кода: `get_document_versions` (ид проекта) → `get_version_download_link`
+  (`documentId`) → сразу `python scripts/rx_body_text.py "ссылка" --base-url <адрес стенда> -o project.txt`
+  (адрес — только если в ссылке `localhost` и он задан в инструкции агента). Скрипт превращает docx, pdf, rtf, txt
+  в текст и **восстанавливает автонумерацию Word** — без этого `check_structure.py` не увидит пунктов. Код выхода
+  3 — скан без текстового слоя: проверяй только карточку и прямо скажи, что текст не проверен. `project.txt` из
+  другого навыка в этой беседе — переиспользуй. Текст в беседу целиком не выводи: нужные пункты печатай кодом.
+- Если в docx нумерация набрана вручную или стоит в стиле, который скрипт не распознал, в сводке будет
+  «автонумерация восстановлена в абзацах: 0» — проверь первые пункты в `project.txt`, прежде чем доверять
+  замечаниям о нумерации.
 
 ## Скрипт: формальные проверки
 
@@ -29,8 +47,8 @@ Directum RX нормоконтроль проверяет **содержание
 повторы слов, нестандартный формат дат.
 
 ```bash
-python scripts/check_structure.py проект.txt            # JSON
-python scripts/check_structure.py проект.txt --format md
+python scripts/check_structure.py project.txt            # JSON
+python scripts/check_structure.py project.txt --format md
 ```
 
 Результаты скрипта — факты о тексте (номер строки, фрагмент). Каждое `issue` перепроверь по тексту: скрипт может

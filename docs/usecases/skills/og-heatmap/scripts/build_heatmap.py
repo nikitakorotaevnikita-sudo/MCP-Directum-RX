@@ -1,4 +1,8 @@
-"""Тепловая карта обращений граждан по районам региона — из ответа get_citizen_requests_by_territory.
+"""Тепловая карта обращений граждан по районам региона.
+
+Вход — записи обращений из Sungero MCP (find_entities по GD.CitizenRequests.Request с MunicipalArea, City, Region,
+Deadline, LifeCycleState, QuestionsNames, QuestionsTopics; порции — списком ответов): скрипт сам считает районы. Как
+раньше — готовые агрегаты get_citizen_requests_by_territory (объект с areas).
 
 Сопоставляет районы из RX с границами региона (папка regions/), красит районы по метрике и собирает
 самодостаточный HTML-файл (SVG + немного JS, без внешних библиотек и запросов) или React-компонент
@@ -15,6 +19,7 @@ import json
 import re
 import sys
 import traceback
+from datetime import date
 from pathlib import Path
 
 REGIONS_DIR = Path(__file__).resolve().parent.parent / "regions"
@@ -122,6 +127,118 @@ def match(region: dict, areas: list) -> tuple[dict, list]:
     return matched, unmatched
 
 
+
+# --- Sungero MCP: записи вместо ответа mcpOGV ---
+# Свойства — по системным именам, ссылки — объекты с id и displayValue, даты — ISO с временем.
+
+SUNGERO_KEYS = ("hyperlink", "entityType", "LifeCycleState", "RegistrationNumber", "Id")
+ISO_DAY = re.compile(r"^\s*(\d{4}-\d{2}-\d{2})")
+QUESTION_CODE = re.compile(r"^\s*(\d{3,4}(?:\.\d{3,4})*)\.\s*(.+?)\s*$")
+QUESTION_SPLIT_CODED = re.compile(r"\s+/\s+(?=\d{3,4}(?:\.\d{3,4})*\.\s)")
+QUESTION_SPLIT_PLAIN = re.compile(r"\s+/\s+")
+
+
+def is_sungero(rec) -> bool:
+    return isinstance(rec, dict) and any(k in rec for k in SUNGERO_KEYS)
+
+
+def _sg_day(value):
+    """«2026-09-22T00:00:00+03:00» → «2026-09-22»: дата как записана в RX, без пересчёта часового пояса."""
+    if isinstance(value, str):
+        m = ISO_DAY.match(value)
+        if m:
+            return m.group(1)
+    return value
+
+
+def _sg_text(value):
+    """Ссылка Sungero MCP (id, displayValue) → отображаемое значение; строка — как есть."""
+    if isinstance(value, dict):
+        return value.get("displayValue") or value.get("Name") or value.get("name")
+    return value
+
+
+def _sg_id(value):
+    if isinstance(value, dict):
+        return value.get("Id", value.get("id"))
+    return value
+
+
+def _sg_rows(value) -> list:
+    """Строки коллекции или записи: список или ответ find_entities / find_child_entities (items)."""
+    if isinstance(value, dict) and isinstance(value.get("items"), list):
+        value = value["items"]
+    return [r for r in value if isinstance(r, dict)] if isinstance(value, list) else []
+
+
+def _sg_split(text) -> list:
+    """«1154. Перебои в водоснабжении / 0742. Ремонт дорог» → части по одному вопросу (теме, тематике)."""
+    text = str(text or "").strip()
+    if not text:
+        return []
+    splitter = QUESTION_SPLIT_CODED if QUESTION_CODE.match(text) else QUESTION_SPLIT_PLAIN
+    return [p.strip() for p in splitter.split(text) if p.strip()]
+
+
+def _sg_question(text) -> dict:
+    m = QUESTION_CODE.match(str(text or ""))
+    return {"question": m.group(2), "code": m.group(1)} if m else {"question": str(text or "").strip(), "code": None}
+
+
+SUNGERO_IN_WORK = {"active", "inworkextended"}
+
+
+def aggregate_requests(data, today=None) -> dict:
+    """Записи обращений из Sungero MCP (find_entities по GD.CitizenRequests.Request: MunicipalArea, City, Region,
+    Deadline, LifeCycleState, QuestionsNames, QuestionsTopics; порции — списком ответов) → районы в формате
+    get_citizen_requests_by_territory. Просрочено — в работе (Active, InWorkExtended) и срок раньше today."""
+    meta = data if isinstance(data, dict) else {}
+    pages = data if isinstance(data, list) else [data]
+    records, truncated = [], bool(meta.get("truncated"))
+    for page in pages:
+        if isinstance(page, dict) and isinstance(page.get("items"), list):
+            records.extend(r for r in page["items"] if isinstance(r, dict))
+            truncated = truncated or bool(page.get("truncated"))
+        elif isinstance(page, dict):
+            records.append(page)
+    today = today or date.today()
+    areas, without = {}, 0
+    for rec in records:
+        name, source = _sg_text(rec.get("MunicipalArea")), "municipal_area"
+        if not name:
+            name, source = _sg_text(rec.get("City")), "city"
+        if not name:
+            without += 1
+            continue
+        row = areas.setdefault(name, {"area": name, "region": _sg_text(rec.get("Region")) or "", "source": source,
+                                      "requests": 0, "questions": 0, "overdue": 0, "topics": {}})
+        row["region"] = row["region"] or _sg_text(rec.get("Region")) or ""
+        row["requests"] += 1
+        row["questions"] += len(_sg_split(rec.get("QuestionsNames")))
+        deadline = _sg_day(rec.get("Deadline"))
+        state = str(rec.get("LifeCycleState") or "").strip().lower()
+        if state in SUNGERO_IN_WORK and isinstance(deadline, str) and deadline < today.isoformat():
+            row["overdue"] += 1
+        for part in _sg_split(rec.get("QuestionsTopics")):
+            topic = _sg_question(part)["question"]
+            row["topics"][topic] = row["topics"].get(topic, 0) + 1
+    out_areas = []
+    for row in sorted(areas.values(), key=lambda r: -r["requests"]):
+        topics = sorted(row.pop("topics").items(), key=lambda kv: -kv[1])[:3]
+        out_areas.append({**row, "top_topics": [{"name": n, "count": c} for n, c in topics]})
+    return {"region_filter": meta.get("region_filter") or "", "date_from": meta.get("date_from"),
+            "date_to": meta.get("date_to"), "classifier_code": meta.get("classifier_code"),
+            "requests_total": len(records), "requests_with_territory": len(records) - without,
+            "requests_without_territory": without, "areas_total": len(out_areas), "areas": out_areas,
+            "truncated": truncated}
+
+
+def _is_records(payload) -> bool:
+    if isinstance(payload, dict):
+        return "areas" not in payload and isinstance(payload.get("items"), list)
+    return isinstance(payload, list)
+
+
 def _validate(payload) -> dict:
     if not isinstance(payload, dict) or not isinstance(payload.get("areas"), list):
         raise InputError("ожидался ответ get_citizen_requests_by_territory: объект с полем areas (список районов)")
@@ -131,9 +248,11 @@ def _validate(payload) -> dict:
     return payload
 
 
-def _context(payload: dict, region_code: str | None, metric: str, title: str | None) -> dict:
+def _context(payload: dict, region_code: str | None, metric: str, title: str | None, today=None) -> dict:
     if metric not in METRICS:
         raise InputError(f"metric: одно из {', '.join(METRICS)}")
+    if _is_records(payload):
+        payload = aggregate_requests(payload, today)
     payload = _validate(payload)
     region = load_region(region_code or detect_region(payload))
     matched, unmatched = match(region, payload["areas"])
@@ -152,8 +271,8 @@ def _context(payload: dict, region_code: str | None, metric: str, title: str | N
 
 
 def build(payload: dict, region_code: str | None = None, metric: str = "requests", fmt: str = "html",
-          title: str | None = None) -> str:
-    ctx = _context(payload, region_code, metric, title)
+          title: str | None = None, today=None) -> str:
+    ctx = _context(payload, region_code, metric, title, today)
     template = HTML_TEMPLATE if fmt == "html" else JSX_TEMPLATE
     geo = {k: ctx["region"][k] for k in ("region", "source", "viewBox")}
     geo["areas"] = [{k: a[k] for k in ("key", "name", "kind", "path", "cx", "cy", "pts")} for a in ctx["region"]["areas"]]
@@ -354,16 +473,25 @@ def _read(source: str):
 
 def main(argv=None) -> int:
     parser = _Parser(description="Тепловая карта обращений граждан по районам региона.")
-    parser.add_argument("input", help="ответ get_citizen_requests_by_territory (JSON) или «-»")
+    parser.add_argument("input", help="записи обращений из Sungero MCP find_entities или ответ "
+                                      "get_citizen_requests_by_territory (JSON), или «-»")
     parser.add_argument("--region", help="код геопакета: vladimir, chelyabinsk (по умолчанию — по данным)")
     parser.add_argument("--metric", default="requests", help="requests | overdue | questions")
     parser.add_argument("--format", choices=["html", "jsx"], default="html", help="html — файл, jsx — React-артефакт")
     parser.add_argument("--title", help="заголовок карты")
     parser.add_argument("--out", help="файл результата; без него — в stdout")
+    parser.add_argument("--today", help="дата для просрочки ГГГГ-ММ-ДД, если вход — записи Sungero MCP (по умолчанию — сегодня)")
     parser.add_argument("--debug", action="store_true", help="трассировка при ошибке")
     args = parser.parse_args(argv)
     try:
-        result = build(_read(args.input), region_code=args.region, metric=args.metric, fmt=args.format, title=args.title)
+        today = None
+        if args.today:
+            try:
+                today = date.fromisoformat(args.today)
+            except ValueError:
+                raise InputError(f"--today: ожидалась дата ГГГГ-ММ-ДД, получено «{args.today}»") from None
+        result = build(_read(args.input), region_code=args.region, metric=args.metric, fmt=args.format,
+                       title=args.title, today=today)
         if args.out:
             out = Path(args.out)
             out.parent.mkdir(parents=True, exist_ok=True)

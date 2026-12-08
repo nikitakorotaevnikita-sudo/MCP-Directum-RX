@@ -16,12 +16,14 @@
 | Агент | Системный промпт | MCP-серверы | Навыки |
 |---|---|---|---|
 | Главный агент ОГВ | [`main-agent.md`](../prompts/main-agent.md) (компактный — [`main-agent-compact.md`](../prompts/main-agent-compact.md)) | mcpOGV | `pdf-report`, `excel-report`, `pptx-creator`, `pdf-read`, `xlsx-read`, `doc-version` |
-| Правовой отдел — НПА | [`legal-acts-agent.md`](../prompts/legal-acts-agent.md) | mcpOGV, «Гарант» | `pa-*`, `doc-version`, `pdf-report`, `excel-report` |
-| Обращения граждан — УРОГ | [`citizen-requests-agent.md`](../prompts/citizen-requests-agent.md) | mcpOGV, «Гарант» | `og-*`, `pdf-report`, `excel-report` |
+| Правовой отдел — НПА | [`legal-acts-agent.md`](../prompts/legal-acts-agent.md) (для Cotype — [`legal-acts-agent-cotype.md`](../prompts/legal-acts-agent-cotype.md)) | **Sungero MCP** (нативный MCP RX), «Гарант» | `rx-gd-entities`, навык платформы «Работа с инструментами Sungero MCP», `pa-*`, `pdf-report`, `excel-report` |
+| Обращения граждан — УРОГ | [`citizen-requests-agent.md`](../prompts/citizen-requests-agent.md) | **Sungero MCP**, «Гарант» | `rx-gd-entities`, навык платформы «Работа с инструментами Sungero MCP», `og-*`, `pdf-report`, `excel-report` |
+| Ответы на обращения граждан | [`citizen-answer-agent.md`](../prompts/citizen-answer-agent.md) (новая версия агента из Class-OG-Final) | **Sungero MCP**, mcp-pravo | `rx-gd-entities`, навык платформы «Работа с инструментами Sungero MCP», `answer-practice`, `answer-legal-basis`, `og-letters`, `og-answer-review`; по желанию `og-repeat`, `appeal-questions` |
 | Контроль исполнения | [`control-agent.md`](../prompts/control-agent.md) | mcpOGV | `kd-*`, `pdf-report`, `excel-report`, `pdf-read` |
 | Презентации (ВКС): рейтинг ОИВ и «Электронный бюджет» | [`presentation-agent.md`](../prompts/presentation-agent.md) | mcpOGV (только `get_datalens_dashboard`), mcpEBudget (`eb_*`) | `vks-deck`, `oiv-digital-deck`, `czo-methodology` |
 | Презентация по цифровой зрелости ОИВ | [`oiv-deck-agent.md`](../prompts/oiv-deck-agent.md) | mcpOGV (только `get_datalens_dashboard`, нужен `MCP_DATALENS_URL`) | `oiv-digital-deck`, `czo-methodology` |
 | Помощник делопроизводителя | [`clerk-agent.md`](../prompts/clerk-agent.md) | mcpOGV | `incoming-classify`, `deadline-calc`, `resolution-draft`, `kd-resolution`, `og-registration`, `og-route`, `og-terms`, `og-repeat`, `og-letters`, `pdf-read` |
+| Отчёт голосового робота (контакт-центр) | [`voice-robot-agent.md`](../prompts/voice-robot-agent.md) | не нужны; выполнение кода (openpyxl, python-docx, matplotlib) | `voice-robot-data`, `data-checks`, `period-summary`, `docx-report` |
 | Классификатор обращений; Ответы на обращения граждан | репозиторий Class-OG-Final: `cowork/agent-instruction.md`, `cowork/answer-agent/agent-instruction.md` | mcpOGV (в т. ч. `classifier_search`, `classifier_get`), mcp-pravo | их навыки — в `docs/skills/` репозитория Class-OG-Final; отсюда берут `og-repeat`, `og-letters`, `og-answer-review` |
 
 **Презентации в шаблоне ВКС для любого агента:** вставить в промпт блок [`snippets/presentations-vks.md`](../prompts/snippets/presentations-vks.md) и подключить навык `vks-deck` (вместо `pptx-creator`).
@@ -29,6 +31,23 @@
 **MCP «Гарант» (с ноября 2026):** `search_documents`, `get_document`, `get_document_block`, `find_fragments`,
 `check_document`, `get_limits` — вместо прежних `garant_*`. Редакций, судебной практики, новостей и выгрузки в файлы
 в нём нет. Назначение инструментов в промптах и навыках выведено из названий — сверить с их описаниями.
+
+## Нативный MCP RX (Sungero MCP) — общий справочник сущностей
+
+Агенты «Правовой отдел — НПА», «Обращения граждан — УРОГ» и «Ответы на обращения граждан» с ветки
+`feature/rx-native-mcp` работают с RX **только через Sungero MCP** (16 обобщённых инструментов RX 27.1, разбор —
+[`docs/rx-native-mcp/README.md`](../rx-native-mcp/README.md)). Каждому подключаются навык платформы «Работа с
+инструментами Sungero MCP» и наш справочник:
+
+| Навык | Назначение |
+|---|---|
+| `rx-gd-entities` | Готовые имена типов и свойств, значения перечислений и проверенные на стенде фильтры: обращения граждан, ответы, классификатор, районы; правовые акты (проект и акт, у кого согласование); поручения и задания; документы, версии, связи, текст документа; подсчёт порциями. Главное — правила экономии контекста: всегда `limit` и `properties`, без `list_entity_types` / `describe_entity_type` для известных типов |
+| `answer-practice` | Практика органа по тому же вопросу: ответные письма одним запросом (`Request.QuestionsNames` с кодом вопроса), тексты 3–5 свежих писем |
+| `answer-legal-basis` | Нормы для ответа заявителю (КонсультантПлюс / mcp-pravo), отдельно от RX |
+
+Чего в Sungero MCP нет: счётчика (точно — до ~150 записей), текста документа (тело файла + извлечение кодом, сканы —
+только OCR), рабочего календаря RX, поиска по смыслу, «кто я». Тулы записи в «Для настройки» промптов выключены, пока
+не выяснена модель авторизации McpService.
 
 ## Общие навыки
 
@@ -122,6 +141,17 @@
 |---|---|
 | `czo-methodology` | Методика цифровой зрелости ЦЗО (ред. 07.11.2024): 10 показателей ОИВ и ОМСУ, формулы, источники, пороги; `score.py` — балл по значению и проверка таблицы баллов. Единственный источник порогов (`methodology.json`), копия — в `oiv-digital-deck/assets` (тест сверяет) |
 | `oiv-digital-deck` | Презентация для ВКС в оформлении шаблона (ноябрь 2026) по дашборду DataLens «Рейтинг ИОГВ»: МСЗУ, услуги в срок, платёжный сервис, отечественное ПО, госпаблики, ПОС, сводный рейтинг; динамика к декабрю, баллы по методике ЦЗО (расхождения с дашбордом — отдельной колонкой). Скрипт в два прохода: какие периоды запросить тулом → .pptx |
+
+## Отчёты голосового робота — агент «Отчёт голосового робота»
+
+Цепочка: `voice-robot-data` → `data-checks` → `period-summary` (+ выводы агента) → `docx-report`.
+
+| Навык | Назначение |
+|---|---|
+| `voice-robot-data` | Разбор месячных Excel-отчётов и итогового файла в один JSON: входящие, линии, тематики, обзвоны; корректировки «месячный → итоговый», покрытие месяцев, прошлый год с годового листа |
+| `data-checks` | Проверки без исправлений: дозвоны ≤ звонков, пересчёт процентов, единицы, числа текстом, сумма линий, годовой итог = сумме месяцев, скопированные месяцы, совпадающие показатели, пропуски. Общий — правила подключаются профилем |
+| `period-summary` | Итоги квартала или года: суммы, проценты из сумм, сравнение с тем же периодом прошлого года и прошлым кварталом, влияние корректировок, факты для выводов, описание документа для `docx-report` |
+| `docx-report` | Документ Word из JSON-описания: заголовки, текст, карточки показателей, таблицы и графики (линия, столбцы, круговая) с автонумерацией. Общий — для любых отчётов |
 
 ## Делопроизводство — агент «Помощник делопроизводителя»
 
