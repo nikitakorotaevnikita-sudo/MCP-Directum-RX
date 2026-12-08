@@ -23,13 +23,13 @@ def load(name, rel):
     return module
 
 
-terms = load("check_terms_sg", "og-terms/scripts/check_terms.py")
-repeats = load("find_repeats_sg", "og-repeat/scripts/find_repeats.py")
-digest = load("due_digest_sg", "og-control/scripts/due_digest.py")
-letter = load("check_letter_sg", "og-letters/scripts/check_letter.py")
-review = load("review_answers_sg", "og-answer-review/scripts/review_answers.py")
-heatmap = load("build_heatmap_sg", "og-heatmap/scripts/build_heatmap.py")
-STANDARD = json.loads((SKILLS / "og-answer-review" / "standard" / "standard.json").read_text(encoding="utf-8"))
+terms = load("check_terms_sg", "og-terms-test-mcp/scripts/check_terms.py")
+repeats = load("find_repeats_sg", "og-repeat-test-mcp/scripts/find_repeats.py")
+digest = load("due_digest_sg", "og-control-test-mcp/scripts/due_digest.py")
+letter = load("check_letter_sg", "og-letters-test-mcp/scripts/check_letter.py")
+review = load("review_answers_sg", "og-answer-review-test-mcp/scripts/review_answers.py")
+heatmap = load("build_heatmap_sg", "og-heatmap-test-mcp/scripts/build_heatmap.py")
+STANDARD = json.loads((SKILLS / "og-answer-review-test-mcp" / "standard" / "standard.json").read_text(encoding="utf-8"))
 
 
 def link(i, text):
@@ -79,7 +79,7 @@ def test_collections_questions_and_prolongations():
     assert "prolongations_unknown" not in r and "review_results_unknown" not in r
 
 
-# --- og-terms ---
+# --- og-terms-test-mcp ---
 
 def codes(record, today=TODAY):
     return [i["code"] for i in terms.check(record, today)["requests"][0]["issues"]]
@@ -122,13 +122,13 @@ def test_terms_pages_and_truncated_note():
 def test_terms_cli_with_sungero_file(tmp_path):
     f = tmp_path / "req.json"
     f.write_text(json.dumps({"items": [rec()]}, ensure_ascii=False), encoding="utf-8")
-    proc = subprocess.run([sys.executable, str(SKILLS / "og-terms/scripts/check_terms.py"), str(f), "--today",
+    proc = subprocess.run([sys.executable, str(SKILLS / "og-terms-test-mcp/scripts/check_terms.py"), str(f), "--today",
                            "2026-12-08", "--format", "md"], capture_output=True, timeout=60)
     assert proc.returncode == 0
     assert "[1-ОГ](http://rx.example/Sungero?type=g&id=1)" in proc.stdout.decode("utf-8")
 
 
-# --- og-repeat ---
+# --- og-repeat-test-mcp ---
 
 def test_repeats_from_sungero():
     data = {"items": [rec(1, LifeCycleState="Answered", AnswerLetter=link(90, "Ответ на обращение 1-ОГ"),
@@ -140,7 +140,7 @@ def test_repeats_from_sungero():
     assert second["earlier"][0]["answered"] is True
 
 
-# --- og-control ---
+# --- og-control-test-mcp ---
 
 def test_due_digest_from_sungero():
     data = {"items": [rec(1), rec(2, LifeCycleState="InWorkExtended", Deadline="2026-12-10T00:00:00+03:00"),
@@ -152,7 +152,7 @@ def test_due_digest_from_sungero():
     assert any("truncated" in n for n in res["notes"])
 
 
-# --- og-letters ---
+# --- og-letters-test-mcp ---
 
 def test_check_letter_with_get_entity_request():
     text = "ЧЕРНОВИК\nУважаемый Пётр Петрович!\nПо обращению № 1-ОГ от 02.11.2026 сообщаем: срок продлён до 20.12.2026."
@@ -162,7 +162,7 @@ def test_check_letter_with_get_entity_request():
     assert "already_prolonged" in found
 
 
-# --- og-answer-review ---
+# --- og-answer-review-test-mcp ---
 
 def test_review_answers_from_sungero_letters():
     body = ("Уважаемый Пётр Петрович!\nПо вашему обращению о перебоях в водоснабжении сообщаем: 05.12.2026 "
@@ -187,7 +187,7 @@ def test_review_answers_letter_without_text():
     assert review.review(data, STANDARD)["answers"][0]["verdict"] == "Нет текста"
 
 
-# --- og-heatmap ---
+# --- og-heatmap-test-mcp ---
 
 def test_heatmap_aggregates_sungero_records():
     region = link(33, "Владимирская область")

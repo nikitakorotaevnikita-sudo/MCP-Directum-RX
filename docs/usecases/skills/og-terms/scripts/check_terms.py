@@ -1,8 +1,7 @@
 """Проверка сроков обращений граждан по 59-ФЗ и описанию решения Directum RX «Обращения граждан».
 
-Вход — JSON: ответ Sungero MCP find_entities / get_entity по типу GD.CitizenRequests.Request (записи со свойствами
-по системным именам; порции можно передать списком ответов) или, как раньше, ответ mcpOGV
-get_citizen_request_status / list_citizen_requests_due (объект с items), список обращений или одно обращение. Скрипт пересчитывает сроки от даты «сегодня» и возвращает нарушения и предупреждения.
+Вход — JSON из mcpOGV: ответ get_citizen_request_status или list_citizen_requests_due (объект с items), список
+обращений или одно обращение. Скрипт пересчитывает сроки от даты «сегодня» и возвращает нарушения и предупреждения.
 
 Проверки (календарные дни, если не сказано иное):
 - регистрация — не позднее 3 дней с поступления (ч. 2 ст. 8; в RX по умолчанию 3 рабочих дня);
@@ -91,8 +90,6 @@ def _state(req):
     state = str(req.get("execution_state") or "").strip().lower()
     if state in ABORTED:
         return "прекращено"
-    if req.get("closed_without_answer"):
-        return "закрыто без ответа"
     if req.get("transferred_to"):
         return "перенаправлено"
     if req.get("answered") or req.get("response_date") or req.get("answer_letter") or state in ANSWERED:
@@ -162,7 +159,7 @@ def check_request(req: dict, today: date, soon_days: int = DEFAULT_SOON_DAYS) ->
         if extra > PROLONGATION_DAYS:
             _issue(issues, "prolongation_over_30", "violation",
                    f"Срок продлён на {extra} дн. ({fmt(initial)} → {fmt(deadline)}) — больше {PROLONGATION_DAYS}.")
-        if not prolongations and not req.get("prolongations_unknown"):
+        if not prolongations:
             _issue(issues, "prolongation_not_recorded", "warning",
                    "Срок больше исходного, но записи о продлении (с причиной) нет.")
     for p in prolongations:
@@ -183,7 +180,7 @@ def check_request(req: dict, today: date, soon_days: int = DEFAULT_SOON_DAYS) ->
             metrics["answered_late_days"] = late
             _issue(issues, "answered_late", "violation",
                    f"Ответ от {fmt(response)} — позже срока {fmt(deadline)} на {late} дн.")
-        for q in [] if req.get("review_results_unknown") else req.get("questions") or []:
+        for q in req.get("questions") or []:
             if isinstance(q, dict) and q.get("question") and not (q.get("review_result") or q.get("review_result_label")):
                 _issue(issues, "review_result_missing", "warning",
                        f"Нет результата рассмотрения по вопросу «{q['question']}».")
@@ -200,7 +197,7 @@ def check_request(req: dict, today: date, soon_days: int = DEFAULT_SOON_DAYS) ->
                 _issue(issues, "due_today", "warning", f"Срок истекает сегодня ({fmt(deadline)}).")
             elif left <= soon_days:
                 _issue(issues, "due_soon", "warning", f"До срока {fmt(deadline)} осталось {left} дн.")
-            if left >= 0 and not prolongations and not req.get("prolonged") and deadline == initial and left <= soon_days:
+            if left >= 0 and not prolongations and deadline == initial and left <= soon_days:
                 _issue(issues, "prolongation_possible", "info",
                        "Если ответ не успевают подготовить — продлить срок можно один раз до 30 дней, "
                        "до истечения срока, с уведомлением заявителя.")
@@ -226,141 +223,18 @@ def check_request(req: dict, today: date, soon_days: int = DEFAULT_SOON_DAYS) ->
     }
 
 
-
-# --- Sungero MCP: записи обращений (GD.CitizenRequests.Request) из find_entities / get_entity ---
-# Запись Sungero MCP — свойства по системным именам (RegistrationNumber, Deadline, LifeCycleState…), ссылки —
-# объекты с id и displayValue, даты — ISO с временем. Такие записи приводятся к формату mcpOGV; прежний формат
-# принимается как раньше.
-
-SUNGERO_KEYS = ("hyperlink", "entityType", "LifeCycleState", "RegistrationNumber", "Id")
-SUNGERO_ANSWERED = {"explained", "actionstaken", "supported", "notsupported", "answered", "denied"}
-SUNGERO_CLOSED = {"obsolete", "outdated"}
-ISO_DAY = re.compile(r"^\s*(\d{4}-\d{2}-\d{2})")
-QUESTION_CODE = re.compile(r"^\s*(\d{3,4}(?:\.\d{3,4})*)\.\s*(.+?)\s*$")
-QUESTION_SPLIT_CODED = re.compile(r"\s+/\s+(?=\d{3,4}(?:\.\d{3,4})*\.\s)")
-QUESTION_SPLIT_PLAIN = re.compile(r"\s+/\s+")
-
-
-def is_sungero(rec) -> bool:
-    return isinstance(rec, dict) and any(k in rec for k in SUNGERO_KEYS)
-
-
-def _sg_day(value):
-    """«2026-09-22T00:00:00+03:00» → «2026-09-22»: дата как записана в RX, без пересчёта часового пояса."""
-    if isinstance(value, str):
-        m = ISO_DAY.match(value)
-        if m:
-            return m.group(1)
-    return value
-
-
-def _sg_text(value):
-    """Ссылка Sungero MCP (id, displayValue) → отображаемое значение; строка — как есть."""
-    if isinstance(value, dict):
-        return value.get("displayValue") or value.get("Name") or value.get("name")
-    return value
-
-
-def _sg_rows(value) -> list:
-    """Строки коллекции: список или ответ find_child_entities (items)."""
-    if isinstance(value, dict) and isinstance(value.get("items"), list):
-        value = value["items"]
-    return [r for r in value if isinstance(r, dict)] if isinstance(value, list) else []
-
-
-def _sg_split(text) -> list:
-    """«1154. Перебои в водоснабжении / 0742. Ремонт дорог» → части по одному вопросу (теме, тематике)."""
-    text = str(text or "").strip()
-    if not text:
-        return []
-    splitter = QUESTION_SPLIT_CODED if QUESTION_CODE.match(text) else QUESTION_SPLIT_PLAIN
-    return [p.strip() for p in splitter.split(text) if p.strip()]
-
-
-def _sg_question(text) -> dict:
-    m = QUESTION_CODE.match(str(text or ""))
-    return {"question": m.group(2), "code": m.group(1)} if m else {"question": str(text or "").strip(), "code": None}
-
-
-def from_sungero(rec):
-    """Обращение из Sungero MCP → формат mcpOGV (id, registration_number, deadline, questions…)."""
-    if not is_sungero(rec):
-        return rec
-    state = str(rec.get("LifeCycleState") or "").strip()
-    key = state.lower()
-    out = {
-        "id": rec.get("Id"), "registration_number": rec.get("RegistrationNumber"), "url": rec.get("hyperlink"),
-        "request_date": _sg_day(rec.get("RequestDate")), "registration_date": _sg_day(rec.get("RegistrationDate")),
-        "deadline": _sg_day(rec.get("Deadline")), "initial_deadline": _sg_day(rec.get("InitialDeadline")),
-        "response_date": _sg_day(rec.get("ResponseDate")),
-        "assignee": _sg_text(rec.get("Assignee")) or rec.get("ActualAssigneesStringGD"),
-        "applicant": rec.get("FullName") or _sg_text(rec.get("Correspondent")),
-        "is_repeated": bool(rec.get("IsRepeated")), "life_cycle_state": state or None,
-        "execution_state": str(rec.get("ExecutionState") or "").strip().lower() or None,
-    }
-    if key == "transferred":
-        out["transferred_to"] = _sg_text(rec.get("TransferredTo")) or "направлено по компетенции"
-    if key in SUNGERO_ANSWERED:
-        out["answered"] = True
-    if key in SUNGERO_CLOSED:
-        out["closed_without_answer"] = True
-    if key == "inworkextended":
-        out["prolonged"] = True
-    letter = rec.get("AnswerLetter")
-    if isinstance(letter, dict) and (letter.get("id") or letter.get("Id")):
-        out["answer_letter"] = {"id": letter.get("Id", letter.get("id")),
-                                "name": letter.get("Name") or letter.get("displayValue"),
-                                "registration_number": letter.get("RegistrationNumber"),
-                                "registration_date": _sg_day(letter.get("RegistrationDate")),
-                                "url": letter.get("hyperlink")}
-    if "ProlongationDeadline" in rec:
-        out["prolongations"] = [{"number": p.get("Number") or i, "new_deadline": _sg_day(p.get("NewDeadline")),
-                                 "reason": p.get("ReasonChangeDeadline")}
-                                for i, p in enumerate(_sg_rows(rec["ProlongationDeadline"]), 1)]
-    else:
-        out["prolongations"] = []
-        out["prolongations_unknown"] = True  # коллекцию изменений сроков не запрашивали
-    named = [_sg_question(p) for p in _sg_split(rec.get("QuestionsNames"))]
-    rows = _sg_rows(rec.get("Questions"))
-    if rows:
-        codes = {q["question"].lower(): q["code"] for q in named if q["code"]}
-        questions = []
-        for row in rows:
-            q = _sg_question(_sg_text(row.get("Question")))
-            q["code"] = q["code"] or codes.get(q["question"].lower())
-            q["review_result"] = row.get("ReviewResult")
-            questions.append(q)
-        out["questions"] = questions
-    else:
-        out["questions"] = named
-        out["review_results_unknown"] = True  # результаты по вопросам — только в коллекции Questions
-    return out
-
-
-def sungero_pages(data):
-    """Несколько ответов find_entities (порции) списком → (записи, truncated). Прочее — (None, False)."""
-    if isinstance(data, list) and data and all(isinstance(p, dict) and isinstance(p.get("items"), list) for p in data):
-        items = [r for p in data for r in p["items"] if isinstance(r, dict)]
-        return items, bool(data[-1].get("truncated"))
-    return None, False
-
-
 def extract_requests(data) -> list:
-    pages, _ = sungero_pages(data)
-    if pages is not None:
-        data = pages
     if isinstance(data, dict):
         if isinstance(data.get("items"), list):
             data = data["items"]
-        elif "id" in data or "registration_number" in data or is_sungero(data):
+        elif "id" in data or "registration_number" in data:
             data = [data]
         else:
-            raise InputError("ожидался ответ find_entities / get_entity по обращениям (Sungero MCP), ответ "
-                             "get_citizen_request_status / list_citizen_requests_due (поле items), список обращений "
-                             "или одно обращение")
+            raise InputError("ожидался ответ get_citizen_request_status / list_citizen_requests_due (поле items), "
+                             "список обращений или одно обращение")
     if not isinstance(data, list):
         raise InputError("ожидался список обращений")
-    requests = [from_sungero(r) for r in data if isinstance(r, dict)]
+    requests = [r for r in data if isinstance(r, dict)]
     if not requests:
         raise InputError("в данных нет ни одного обращения")
     if len(requests) > MAX_REQUESTS:
@@ -382,21 +256,8 @@ def check(data, today: date, soon_days: int = DEFAULT_SOON_DAYS) -> dict:
         "overdue": sum(1 for r in results if r["metrics"]["days_overdue"]),
         "by_code": dict(sorted(by_code.items())),
     }
-    notes = []
-    if _truncated(data):
-        notes.append("Выборка обрезана (truncated) — проверены не все подходящие обращения; сузьте условия "
-                     "или доберите порции.")
-    result = {"today": today.isoformat(), "soon_days": soon_days, "summary": summary, "requests": results,
-              "disclaimer": DISCLAIMER}
-    if notes:
-        result["notes"] = notes
-    return result
-
-
-def _truncated(data) -> bool:
-    if isinstance(data, dict):
-        return bool(data.get("truncated"))
-    return sungero_pages(data)[1]
+    return {"today": today.isoformat(), "soon_days": soon_days, "summary": summary, "requests": results,
+            "disclaimer": DISCLAIMER}
 
 
 SEVERITY_LABEL = {"violation": "нарушение", "warning": "внимание", "info": "справка"}
@@ -428,8 +289,6 @@ def to_markdown(result: dict) -> str:
         for r, i in infos:
             out.append(f"- {r['registration_number'] or 'id ' + str(r['id'])}: {i['message']}")
         out.append("")
-    for note in result.get("notes") or []:
-        out += [f"Внимание: {note}", ""]
     out.append(f"> {result['disclaimer']}")
     return "\n".join(out) + "\n"
 

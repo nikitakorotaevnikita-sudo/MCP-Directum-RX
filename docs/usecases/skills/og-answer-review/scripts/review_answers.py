@@ -1,10 +1,7 @@
 """Проверка качества ответов на обращения граждан по стандарту (standard/standard.json).
 
-Вход — письма из Sungero MCP: объект с items (или answers) — записи find_entities по
-GD.CitizenRequests.OutgoingRequestLetter, у каждой в поле text текст письма, извлечённый кодом из тела версии, — и
-необязательным requests — записи find_entities по GD.CitizenRequests.Request этих писем (RegistrationNumber,
-Deadline, QuestionsNames, QuestionsTopics). Как раньше — ответ mcpOGV list_citizen_request_answers (объект с
-answers), список ответов или один ответ; можно склеить несколько страниц в список. Стандарт — JSON-файл навыка (--standard): фразы-признаки (регулярные выражения),
+Вход — ответ mcpOGV list_citizen_request_answers (объект с answers), список ответов или один ответ; можно склеить
+несколько страниц в список. Стандарт — JSON-файл навыка (--standard): фразы-признаки (регулярные выражения),
 пороги, правила вердикта. Скрипт вырезает тело ответа из бланка (от обращения «Уважаемый…» до подписи) и проверяет
 критерии: отписка, формализм, ответ на каждый вопрос, конкретика, соответствие результату рассмотрения,
 оформление, срок, персональные данные. Каждое замечание — с цитатой. Итог — вердикт по ответу и сводка по
@@ -21,7 +18,6 @@ import re
 import sys
 import traceback
 from collections import Counter
-from datetime import date
 from pathlib import Path
 
 DEFAULT_STANDARD = Path(__file__).resolve().parents[1] / "standard" / "standard.json"
@@ -318,8 +314,7 @@ def assess(answer: dict, std: dict) -> dict:
             "prepared_by": answer.get("prepared_by") or "не указан", "signatory": answer.get("signatory"),
             "requests": [r.get("registration_number") for r in answer.get("requests") or []],
             "topics": sorted({".".join((q.get("code") or "").split(".")[:2]) for r in answer.get("requests") or []
-                              for q in r.get("questions") or [] if q.get("code") and "." in q.get("code")})
-            or sorted(answer.get("topics") or [])}
+                              for q in r.get("questions") or [] if q.get("code")})}
     if not text.strip():
         return {**base, "verdict": "Нет текста", "checked": False,
                 "notes": [answer.get("text_message") or "текст письма не получен"], "criteria": {}}
@@ -360,133 +355,22 @@ def assess(answer: dict, std: dict) -> dict:
             "remarks": remarks, "excerpt": excerpt, "criteria": results}
 
 
-
-# --- Sungero MCP: записи вместо ответа mcpOGV ---
-# Свойства — по системным именам, ссылки — объекты с id и displayValue, даты — ISO с временем.
-
-SUNGERO_KEYS = ("hyperlink", "entityType", "LifeCycleState", "RegistrationNumber", "Id")
-ISO_DAY = re.compile(r"^\s*(\d{4}-\d{2}-\d{2})")
-QUESTION_CODE = re.compile(r"^\s*(\d{3,4}(?:\.\d{3,4})*)\.\s*(.+?)\s*$")
-QUESTION_SPLIT_CODED = re.compile(r"\s+/\s+(?=\d{3,4}(?:\.\d{3,4})*\.\s)")
-QUESTION_SPLIT_PLAIN = re.compile(r"\s+/\s+")
-
-
-def is_sungero(rec) -> bool:
-    return isinstance(rec, dict) and any(k in rec for k in SUNGERO_KEYS)
-
-
-def _sg_day(value):
-    """«2026-09-22T00:00:00+03:00» → «2026-09-22»: дата как записана в RX, без пересчёта часового пояса."""
-    if isinstance(value, str):
-        m = ISO_DAY.match(value)
-        if m:
-            return m.group(1)
-    return value
-
-
-def _sg_text(value):
-    """Ссылка Sungero MCP (id, displayValue) → отображаемое значение; строка — как есть."""
-    if isinstance(value, dict):
-        return value.get("displayValue") or value.get("Name") or value.get("name")
-    return value
-
-
-def _sg_id(value):
-    if isinstance(value, dict):
-        return value.get("Id", value.get("id"))
-    return value
-
-
-def _sg_rows(value) -> list:
-    """Строки коллекции или записи: список или ответ find_entities / find_child_entities (items)."""
-    if isinstance(value, dict) and isinstance(value.get("items"), list):
-        value = value["items"]
-    return [r for r in value if isinstance(r, dict)] if isinstance(value, list) else []
-
-
-def _sg_split(text) -> list:
-    """«1154. Перебои в водоснабжении / 0742. Ремонт дорог» → части по одному вопросу (теме, тематике)."""
-    text = str(text or "").strip()
-    if not text:
-        return []
-    splitter = QUESTION_SPLIT_CODED if QUESTION_CODE.match(text) else QUESTION_SPLIT_PLAIN
-    return [p.strip() for p in splitter.split(text) if p.strip()]
-
-
-def _sg_question(text) -> dict:
-    m = QUESTION_CODE.match(str(text or ""))
-    return {"question": m.group(2), "code": m.group(1)} if m else {"question": str(text or "").strip(), "code": None}
-
-
-def _sg_day_obj(value):
-    value = _sg_day(value)
-    try:
-        return date.fromisoformat(value) if isinstance(value, str) and len(value) == 10 else None
-    except ValueError:
-        return None
-
-
-def from_sungero_answer(rec, requests_by_id=None):
-    """Письмо GD.CitizenRequests.OutgoingRequestLetter из Sungero MCP (+ текст, извлечённый кодом, в поле text)
-    → ответ в формате list_citizen_request_answers. Обращение — ссылка Request (или строки коллекции Requests);
-    его карточку (RegistrationNumber, Deadline, QuestionsNames, QuestionsTopics, hyperlink) берём из requests_by_id
-    или из самой ссылки, если в неё подставлена запись обращения."""
-    if not is_sungero(rec):
-        return rec
-    requests_by_id = requests_by_id or {}
-    letter_day = _sg_day_obj(rec.get("RegistrationDate"))
-    links = [rec.get("Request")] + [row.get("Request") for row in _sg_rows(rec.get("Requests"))]
-    requests, seen, topics = [], set(), set()
-    for link in links:
-        rid = _sg_id(link)
-        if rid is None or rid in seen:
-            continue
-        seen.add(rid)
-        req = requests_by_id.get(rid) or (link if isinstance(link, dict) else {})
-        deadline = _sg_day_obj(req.get("Deadline"))
-        questions = [dict(_sg_question(p), review_result=rec.get("Result")) for p in _sg_split(req.get("QuestionsNames"))]
-        topics.update(_sg_question(p)["question"] for p in _sg_split(req.get("QuestionsTopics")))
-        requests.append({
-            "id": rid, "registration_number": req.get("RegistrationNumber") or _sg_text(link),
-            "url": req.get("hyperlink"), "deadline": _sg_day(req.get("Deadline")), "questions": questions,
-            "days_late": max(0, (letter_day - deadline).days) if letter_day and deadline else None,
-        })
-    return {
-        "id": rec.get("Id"), "registration_number": rec.get("RegistrationNumber"),
-        "registration_date": _sg_day(rec.get("RegistrationDate")), "url": rec.get("hyperlink"),
-        "subject": rec.get("Subject"), "result": rec.get("Result"),
-        "prepared_by": _sg_text(rec.get("PreparedBy")), "signatory": _sg_text(rec.get("OurSignatory")),
-        "requests": requests, "topics": sorted(t for t in topics if t),
-        "text": rec.get("text") if rec.get("text") is not None else rec.get("Text"),
-        "text_message": rec.get("text_message"),
-    }
-
-
 def extract(data) -> list:
-    requests_by_id = {}
     if isinstance(data, dict):
-        # Sungero MCP: письма — answers или items (ответ find_entities), обращения к ним — requests
-        requests_by_id = {r.get("Id"): r for r in _sg_rows(data.get("requests")) if r.get("Id") is not None}
         if isinstance(data.get("answers"), list):
             data = data["answers"]
-        elif isinstance(data.get("items"), list):
-            data = data["items"]
-        elif "id" in data or "text" in data or is_sungero(data):
+        elif "id" in data or "text" in data:
             data = [data]
         else:
-            raise InputError("ожидались письма (find_entities по OutgoingRequestLetter с полем text — Sungero MCP), "
-                             "ответ list_citizen_request_answers (поле answers), список ответов или один ответ")
+            raise InputError("ожидался ответ list_citizen_request_answers (поле answers), список ответов или один ответ")
     if not isinstance(data, list):
         raise InputError("ожидался список ответов")
     items = []
     for item in data:  # можно передать список страниц
         if isinstance(item, dict) and isinstance(item.get("answers"), list):
             items.extend(a for a in item["answers"] if isinstance(a, dict))
-        elif isinstance(item, dict) and isinstance(item.get("items"), list):
-            items.extend(a for a in item["items"] if isinstance(a, dict))
         elif isinstance(item, dict):
             items.append(item)
-    items = [from_sungero_answer(a, requests_by_id) for a in items]
     if not items:
         raise InputError("в данных нет ни одного ответа")
     if len(items) > MAX_ANSWERS:

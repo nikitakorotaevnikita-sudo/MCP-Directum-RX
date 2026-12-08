@@ -29,26 +29,8 @@ description: Оценка регулирующего воздействия (О�
 
 ## Данные проекта
 
-Directum RX, сервер Sungero MCP; имена и фильтры — навык `rx-gd-entities` (`references/legal-acts.md`,
-`references/documents.md`). В каждом вызове — `limit` и `properties`. Законы и порядок ОРВ — в ГАРАНТе, проекта
-органа там нет.
-
-- **Проект** (если не найден в беседе): `find_entities`, тип `GD.LegalActs.LegalAct`, filter
-  `[property: RegistrationNumber, op: eq, value: 26-044]` (или по `Subject` contains), properties `Name`,
-  `RegistrationNumber`, `DocumentKind`, limit 5.
-- **Карточка:** `get_entity`, properties `IsNormative` (нормативный ли), `InternalApprovalState` (этап),
-  `IsPublication`, `PlaceOfPublication`, `DateOfPublication` (публикация для обсуждений), `PreparedBy`, `Department`
-  (разработчик), `RegistrationNumber`, `RegistrationDate`, `Subject`.
-- **Ход согласования и решение по ОРВ:** навык `pa-route` (задача согласования через `find_tasks_by_attachment`,
-  задания через `find_entities` по `Sungero.Workflow.Assignment` с фильтром по `MainTask`). Задание ответственному
-  за ОРВ и его результат (`Result`) видны среди заданий задачи; результат называй по-русски, как в задании.
-- **Пояснительная записка, заключение ОРВ, сводка предложений:** `get_document_relations` (ид проекта, limit 20),
-  группа — `relationTypeTitle`; их текст — так же, как текст проекта.
-- **Текст** — файл версии, нужно выполнение кода: `get_document_versions` → `get_version_download_link`
-  (`documentId`) → в коде извлечь текст в файл. Если подключён навык `pa-normcontrol`, `pa-legal-basis`,
-  `pa-anticorruption` или `pa-compare` — используй его `scripts/rx_body_text.py "ссылка" -o project.txt`; иначе —
-  python-docx или pypdf по `rx-gd-entities/references/documents.md`. Скан без текстового слоя без OCR не читается —
-  скажи об этом и работай по карточке. Текст в беседу целиком не выводи.
+`get_legal_act(act_id)` — нормативный ли (`is_normative`), этап, публикация (`is_published`, `publication_date`,
+`publication_place`), ход согласования; `get_document_text(act_id)` — текст.
 
 ## Порядок работы
 
@@ -90,8 +72,5 @@ Directum RX, сервер Sungero MCP; имена и фильтры — навы
 ## Правила
 
 - Не выдумывай суммы расходов, число субъектов предпринимательства и статистику.
-- Нормы о порядке ОРВ — только из ГАРАНТа (региональный акт и приказ № 159), с реквизитами и редакцией. Для цитат —
-  `get_document_block` / `find_fragments`, а не весь текст акта.
-- Решение «Требуется ОРВ / Не требуется ОРВ» принимает ответственный в задании RX; ты его не выполняешь
-  (`complete_assignment` не вызывай) — готовишь обоснование.
+- Нормы о порядке ОРВ — только из ГАРАНТа (региональный акт и приказ № 159), с реквизитами и редакцией.
 - Для ненормативного проекта ответь, что ОРВ по решению RX не проводится, и не готовь материалы без явной просьбы.

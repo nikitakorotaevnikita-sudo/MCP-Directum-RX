@@ -13,7 +13,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 SKILLS = ROOT / "docs" / "usecases" / "skills"
 COPIES = [SKILLS / name / "scripts" / "rx_body_text.py"
-          for name in ("pa-normcontrol", "pa-legal-basis", "pa-anticorruption", "pa-compare")]
+          for name in ("pa-normcontrol-test-mcp", "pa-legal-basis-test-mcp", "pa-anticorruption-test-mcp", "pa-compare-test-mcp")]
 SCRIPT = COPIES[0]
 
 _spec = importlib.util.spec_from_file_location("rx_body_text", SCRIPT)
@@ -21,7 +21,7 @@ mod = importlib.util.module_from_spec(_spec)
 sys.modules["rx_body_text"] = mod
 _spec.loader.exec_module(mod)
 
-_cs_spec = importlib.util.spec_from_file_location("check_structure_for_body", SKILLS / "pa-normcontrol" / "scripts" / "check_structure.py")
+_cs_spec = importlib.util.spec_from_file_location("check_structure_for_body", SKILLS / "pa-normcontrol-test-mcp" / "scripts" / "check_structure.py")
 check_structure = importlib.util.module_from_spec(_cs_spec)
 sys.modules["check_structure_for_body"] = check_structure
 _cs_spec.loader.exec_module(check_structure)

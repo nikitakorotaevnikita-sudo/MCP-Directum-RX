@@ -16,9 +16,9 @@
 | Агент | Системный промпт | MCP-серверы | Навыки |
 |---|---|---|---|
 | Главный агент ОГВ | [`main-agent.md`](../prompts/main-agent.md) (компактный — [`main-agent-compact.md`](../prompts/main-agent-compact.md)) | mcpOGV | `pdf-report`, `excel-report`, `pptx-creator`, `pdf-read`, `xlsx-read`, `doc-version` |
-| Правовой отдел — НПА | [`legal-acts-agent.md`](../prompts/legal-acts-agent.md) (для Cotype — [`legal-acts-agent-cotype.md`](../prompts/legal-acts-agent-cotype.md)) | **Sungero MCP** (нативный MCP RX), «Гарант» | `rx-gd-entities`, навык платформы «Работа с инструментами Sungero MCP», `pa-*`, `pdf-report`, `excel-report` |
-| Обращения граждан — УРОГ | [`citizen-requests-agent.md`](../prompts/citizen-requests-agent.md) | **Sungero MCP**, «Гарант» | `rx-gd-entities`, навык платформы «Работа с инструментами Sungero MCP», `og-*`, `pdf-report`, `excel-report` |
-| Ответы на обращения граждан | [`citizen-answer-agent.md`](../prompts/citizen-answer-agent.md) (новая версия агента из Class-OG-Final) | **Sungero MCP**, mcp-pravo | `rx-gd-entities`, навык платформы «Работа с инструментами Sungero MCP», `answer-practice`, `answer-legal-basis`, `og-letters`, `og-answer-review`; по желанию `og-repeat`, `appeal-questions` |
+| Правовой отдел — НПА | [`legal-acts-agent.md`](../prompts/legal-acts-agent.md) (для Cotype — [`legal-acts-agent-cotype.md`](../prompts/legal-acts-agent-cotype.md)) | **Sungero MCP** (нативный MCP RX), «Гарант» | `rx-gd-entities-test-mcp`, навык платформы «Работа с инструментами Sungero MCP», `pa-*-test-mcp`, `pdf-report`, `excel-report` |
+| Обращения граждан — УРОГ | [`citizen-requests-agent.md`](../prompts/citizen-requests-agent.md) | **Sungero MCP**, «Гарант» | `rx-gd-entities-test-mcp`, навык платформы «Работа с инструментами Sungero MCP», `og-*-test-mcp`, `pdf-report`, `excel-report` |
+| Ответы на обращения граждан | [`citizen-answer-agent.md`](../prompts/citizen-answer-agent.md) (новая версия агента из Class-OG-Final) | **Sungero MCP**, «Гарант» | `rx-gd-entities-test-mcp`, навык платформы «Работа с инструментами Sungero MCP», `answer-practice-test-mcp`, `answer-legal-basis-test-mcp`, `og-letters-test-mcp`, `og-answer-review-test-mcp`; по желанию `og-repeat-test-mcp`, `appeal-questions` |
 | Контроль исполнения | [`control-agent.md`](../prompts/control-agent.md) | mcpOGV | `kd-*`, `pdf-report`, `excel-report`, `pdf-read` |
 | Презентации (ВКС): рейтинг ОИВ и «Электронный бюджет» | [`presentation-agent.md`](../prompts/presentation-agent.md) | mcpOGV (только `get_datalens_dashboard`), mcpEBudget (`eb_*`) | `vks-deck`, `oiv-digital-deck`, `czo-methodology` |
 | Презентация по цифровой зрелости ОИВ | [`oiv-deck-agent.md`](../prompts/oiv-deck-agent.md) | mcpOGV (только `get_datalens_dashboard`, нужен `MCP_DATALENS_URL`) | `oiv-digital-deck`, `czo-methodology` |
@@ -41,9 +41,9 @@
 
 | Навык | Назначение |
 |---|---|
-| `rx-gd-entities` | Готовые имена типов и свойств, значения перечислений и проверенные на стенде фильтры: обращения граждан, ответы, классификатор, районы; правовые акты (проект и акт, у кого согласование); поручения и задания; документы, версии, связи, текст документа; подсчёт порциями. Главное — правила экономии контекста: всегда `limit` и `properties`, без `list_entity_types` / `describe_entity_type` для известных типов |
-| `answer-practice` | Практика органа по тому же вопросу: ответные письма одним запросом (`Request.QuestionsNames` с кодом вопроса), тексты 3–5 свежих писем |
-| `answer-legal-basis` | Нормы для ответа заявителю (КонсультантПлюс / mcp-pravo), отдельно от RX |
+| `rx-gd-entities-test-mcp` | Готовые имена типов и свойств, значения перечислений и проверенные на стенде фильтры: обращения граждан, ответы, классификатор, районы; правовые акты (проект и акт, у кого согласование); поручения и задания; документы, версии, связи, текст документа; подсчёт порциями. Главное — правила экономии контекста: всегда `limit` и `properties`, без `list_entity_types` / `describe_entity_type` для известных типов |
+| `answer-practice-test-mcp` | Практика органа по тому же вопросу: ответные письма одним запросом (`Request.QuestionsNames` с кодом вопроса), тексты 3–5 свежих писем |
+| `answer-legal-basis-test-mcp` | Нормы для ответа заявителю из ГАРАНТа, отдельно от RX |
 
 Чего в Sungero MCP нет: счётчика (точно — до ~150 записей), текста документа (тело файла + извлечение кодом, сканы —
 только OCR), рабочего календаря RX, поиска по смыслу, «кто я». Тулы записи в «Для настройки» промптов выключены, пока
